@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.31.1] - 2026-12-01
+
 ### Fixed
 - autoremove と doctor（`lib/claude.ps1`）: Claude Code 本体に同梱の組込みプラグイン（`<name>@builtin`）を
   導入済みとして数えない。`claude plugin list --json` は組込みも scope `user` で返すので、autoremove が
@@ -782,6 +784,7 @@
 - Tier1 CI（Pester モックテスト + PSScriptAnalyzer + 構文 parse、`windows-latest`）と
   Tier2 手動スモーク手順（Windows Sandbox）。
 
+[0.31.1]: https://github.com/kan/booch-win/releases/tag/v0.31.1
 [0.31.0]: https://github.com/kan/booch-win/releases/tag/v0.31.0
 [0.30.0]: https://github.com/kan/booch-win/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/kan/booch-win/compare/v0.28.1...v0.29.0
