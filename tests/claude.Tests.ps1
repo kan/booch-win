@@ -170,8 +170,61 @@ Session-only plugins (--plugin-dir / --plugin-url):
     }
 }
 
+Describe 'Remove-ClaudeBuiltinPlugin' {
+    BeforeAll {
+        $script:Installed = @"
+Installed plugins:
+
+  ❯ codex@openai-codex
+    Version: 1.0.6
+    Scope: user
+    Status: ✔ enabled
+"@
+        $script:Builtin = @"
+Built-in plugins:
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
+
+  ❯ cc-plugin-you-should-know@builtin
+    Status: ✘ disabled
+"@
+    }
+
+    It '組込みの項目を Status 行ごと落とし、導入済みを残す' {
+        $out = Remove-ClaudeBuiltinPlugin ($script:Installed + "`n`n" + $script:Builtin)
+        $out | Should -Match 'codex@openai-codex'
+        $out | Should -Match 'enabled'
+        $out | Should -Not -Match 'cc-plugin'
+        $out | Should -Not -Match 'disabled'
+    }
+
+    It '組込みの後ろに別の節が続けば、そちらは残す' {
+        $out = Remove-ClaudeBuiltinPlugin ($script:Builtin + "`n`n" + $script:Installed)
+        $out | Should -Match 'Installed plugins:'
+        $out | Should -Match 'codex@openai-codex'
+        $out | Should -Not -Match 'cc-plugin'
+    }
+
+    It '同じ節の中で組込みの後ろに並ぶ項目は残す' {
+        $out = Remove-ClaudeBuiltinPlugin "  ❯ a@builtin`n    Status: x`n  ❯ b@acme`n    Status: y"
+        $out | Should -Be "  ❯ b@acme`n    Status: y"
+    }
+
+    It 'CRLF の出力でも同じ結果になる' {
+        $lf = ($script:Installed + "`n`n" + $script:Builtin) -replace "`r?`n", "`n"
+        $out = Remove-ClaudeBuiltinPlugin ($lf -replace "`n", "`r`n")
+        $out | Should -Be (Remove-ClaudeBuiltinPlugin $lf)
+        $out | Should -Match 'codex@openai-codex'
+    }
+
+    It '名前に builtin を含むだけのプラグインは落とさない' {
+        Remove-ClaudeBuiltinPlugin '  ❯ builtin-tools@acme' | Should -Match 'builtin-tools@acme'
+    }
+}
+
 Describe 'Get-ClaudePluginList' {
-    It 'セッション限定の節を除いて返す' {
+    It 'セッション限定の節と組込みプラグインを除いて返す' {
         Mock Get-ClaudeCommand { 'claude' }
         Mock Invoke-Quiet { @"
 Installed plugins:
@@ -185,10 +238,16 @@ Session-only plugins (--plugin-dir / --plugin-url):
   ❯ editor-mod@inline
     Version: 0.1.0
     Status: ✔ loaded
+
+Built-in plugins:
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
 "@ }
         $out = Get-ClaudePluginList
         $out | Should -Match 'codex@openai-codex'
         $out | Should -Not -Match 'editor-mod'
+        $out | Should -Not -Match 'cc-plugin-privacy'
     }
 
     It '取得失敗 (空出力) は空文字' {
@@ -204,13 +263,14 @@ Session-only plugins (--plugin-dir / --plugin-url):
 }
 
 Describe 'Get-ClaudePluginName' {
-    It '--json の id から名前を返し、scope が session のものは除く' {
+    It '--json の id から名前を返し、scope が session のものと組込み (@builtin) は除く' {
         Mock Get-ClaudeCommand { 'claude' }
         Mock Invoke-Quiet { $global:LASTEXITCODE = 0; @"
 [
   { "id": "codex@openai-codex", "version": "1.0.6", "scope": "user", "enabled": true },
   { "id": "gopls-lsp@claude-plugins-official", "version": "1.0.0", "scope": "project", "enabled": true },
-  { "id": "editor-mod@inline", "version": "0.1.0", "scope": "session", "enabled": true }
+  { "id": "editor-mod@inline", "version": "0.1.0", "scope": "session", "enabled": true },
+  { "id": "cc-plugin-privacy@builtin", "version": "unknown", "scope": "user", "enabled": true }
 ]
 "@ } -ParameterFilter { $Block.ToString() -match '--json' }
         Get-ClaudePluginName | Should -Be @('codex', 'gopls-lsp')
@@ -229,6 +289,11 @@ Session-only plugins (--plugin-dir / --plugin-url):
 
   ❯ editor-mod@inline
     Version: 0.1.0
+
+Built-in plugins:
+
+  ❯ cc-plugin-privacy@builtin
+    Status: ✔ enabled
 "@ } -ParameterFilter { $Block.ToString() -notmatch '--json' }
         Get-ClaudePluginName | Should -Be @('codex')
     }

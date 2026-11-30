@@ -31,7 +31,7 @@
 
 # `claude plugin list` の導入済みプラグイン ShortName を配列で返す (claude 不在なら空)。
 # 実体は lib/claude.ps1 の Get-ClaudePluginName (CLI 出力書式の解析は claude 側の関心。
-# セッション限定のプラグインを除く判定もそちらが持つ)。この名前は autoremove の既存利用者のために残す。
+# セッション限定と組込み (@builtin) のプラグインを除く判定もそちらが持つ)。この名前は autoremove の既存利用者のために残す。
 function Get-BoochWinInstalledPlugin {
     return Get-ClaudePluginName
 }

@@ -6,6 +6,13 @@
 
 ## [Unreleased]
 
+### Fixed
+- autoremove と doctor（`lib/claude.ps1`）: Claude Code 本体に同梱の組込みプラグイン（`<name>@builtin`）を
+  導入済みとして数えない。`claude plugin list --json` は組込みも scope `user` で返すので、autoremove が
+  毎回リスト外プラグインとして候補に出し、削除しても uninstall が失敗して残っていた。`Show-ClaudePlugins` の
+  行にも並んでいた。`Get-ClaudePluginName` と `Get-ClaudePluginList`（新設の `Remove-ClaudeBuiltinPlugin` を
+  通す）が id の接尾辞で除く
+
 ## [0.31.0] - 2026-11-07
 
 ### Added
