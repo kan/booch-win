@@ -69,7 +69,7 @@ irm https://raw.githubusercontent.com/kan/booch-win/main/win.ps1 | iex
 - `git.ps1`: 複数 git repo の一括 ff-only pull（許可ブランチ外の repo と dirty な repo は触らない）
 - `autoremove.ps1`: 宣言から外れた Claude プラグイン / marketplace / codex skill の掃除
   （`-ClaudeConfigDirs` に複数の config dir を渡せば、アカウントごとに走査する）
-- `winget.ps1`: winget 呼び出し、PATH 操作、導入判定、追跡外監査、設定 (settings.json) のキー単位更新
+- `winget.ps1`: winget 呼び出し、PATH 操作（`Add-UserPathEntry` / `Remove-PathEntry`）、導入判定、追跡外監査、設定 (settings.json) のキー単位更新
 - `doctor.ps1`: doctor 表示フレーム（ツール一覧 / ディスク空き / WSL vhdx サイズ）
 - `download.ps1` / `github.ps1`: ダウンロードと GitHub Releases の取得
 - `ghext.ps1`: gh（GitHub CLI）の拡張の導入と診断。`Install-GhExtensions -Repos <owner/repo>...` が、未導入なら
@@ -95,6 +95,20 @@ irm https://raw.githubusercontent.com/kan/booch-win/main/win.ps1 | iex
   あるなら、二重に入れないよう何もしない。利用側は `GoLang.Go` を winget の一覧から外す（残すと管理が二重になる）。
   doctor の更新有無表示には `Get-GoInstalledVersion` / `Get-GoLatestVersion` を、MSI 版の残存の確認には
   `Get-GoMsiProduct` を使える
+- `python.ps1`: Python 本体を Python Install Manager（`pymanager`）で入れる（`Install-Python -Version <X.Y>
+  [-RemoveLegacy]`）。Install Manager 自体は利用側が winget（`Python.PythonInstallManager`）で入れる。
+  従来のインストーラー（winget の `Python.Python.3.X`）は 3.14 から非推奨で、3.16 以降は作られないため（PEP 773）。
+  版は X.Y で固定し、未導入なら `pymanager install`、導入済みなら `pymanager install --update` でパッチ版だけを
+  追う。pymanager の質問（global shortcuts の PATH への追加など）には標準入力から `n` を答えて、すべて断る。
+  `-RemoveLegacy` を付けると、その版が Install Manager で入ったことを確かめた後にだけ、従来のインストーラーで
+  入れた Python を撤去する（系列を問わずすべて。従来の版を残したいなら付けない）。bundle は登録にある exe へ `/uninstall /quiet` を渡して消す（winget は Install
+  Manager の登録も `Python.Python.3.X` に対応付けるので、ID では消さない）。bundle を消しても残る空の
+  インストール先と PATH の登録（全ユーザー向けならシステムの PATH）は、ファイルが残っていなければ片付ける。legacy launcher（MSI の
+  `Python Launcher`、`C:\Windows\py.exe`）は bundle がすべて消えた後に消す。全ユーザー向けの bundle と
+  launcher の削除は管理者権限が要り、権限が無い回は警告だけ出す。doctor 向けに `Get-PythonManagedRuntime`（版と
+  インストール先）/ `Get-PythonLegacyBundle` / `Get-PythonLegacyLauncher` を使える（後の 2 つは
+  `Get-PythonUninstallEntry` の結果を `-Entries` で受け取れば、レジストリの走査を 1 回で済ませられる）。MSI の削除は
+  `lib/system.ps1` の `Invoke-MsiUninstall` を go と共有する
 - `codex.ps1` / `claude.ps1`: AI 開発ツールの導入と設定補助。Codex CLI は公式インストーラー
   （`install.ps1`）を子プロセスで実行して入れる（`Install-Codex [-Version <x.y.z>]`）。`install.ps1` は入れる版の
   タグ（`rust-v<版>`）の GitHub Releases の資産から取り、Releases API の digest（`Get-GitHubReleaseAssetDigest`）で

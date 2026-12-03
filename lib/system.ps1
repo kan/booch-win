@@ -21,6 +21,16 @@ function Test-IsElevated {
     return $principal.IsInRole([Security.Principal.WindowsBuiltinRole]::Administrator)
 }
 
+# MSI を無人で削除し、msiexec の終了コードを返す (0 = 成功、3010 = 成功だが再起動が要る)。
+# msiexec は System32 のフルパスで呼ぶ (管理者権限で動くので、PATH 上の同名の実行ファイルを拾わない)。
+function Invoke-MsiUninstall {
+    param([Parameter(Mandatory)][string]$ProductCode)
+    $proc = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\msiexec.exe') `
+        -ArgumentList @('/x', $ProductCode, '/qn', '/norestart') `
+        -Wait -PassThru
+    return $proc.ExitCode
+}
+
 # ~/.local/bin へ配備する dotfiles-win 関連スクリプト。配備 (Update-DotfilesWinBin) と
 # doctor の鮮度チェック (Show-DotfilesWinBinStatus) で共有する単一の SSOT。
 $Script:DotfilesWinBinFiles = @('dotfiles-win', 'dotfiles-win.ps1', 'dotfiles-win.cmd')
