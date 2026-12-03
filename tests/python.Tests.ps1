@@ -234,6 +234,7 @@ Describe 'Remove-PythonLegacyInstall' {
         Mock Get-PythonLegacyBundle {
             @([pscustomobject]@{ DisplayName = 'Python 3.13.17 (64-bit)'; Tag = '3.13'; Scope = 'User'; BundleCachePath = 'D:\gone\p.exe' })
         }
+        Mock Test-Path { $false } -ParameterFilter { $LiteralPath -like 'D:\gone\*' }
         Mock Invoke-PythonBundleUninstall { 0 }
         Mock Get-PythonLegacyLauncher { @() }
         Remove-PythonLegacyInstall
