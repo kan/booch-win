@@ -364,3 +364,41 @@ Describe 'Update-WingetSettings' {
         [IO.File]::ReadAllText($script:tmp) | Should -Be $broken
     }
 }
+
+# 実際のレジストリは触らない (Get-PathRegistryValue / Set-PathRegistryValue をモックする)。
+Describe 'Remove-PathEntry' {
+    BeforeEach {
+        Mock Set-PathRegistryValue {}
+    }
+
+    It '一致した項目だけを外し、残りは %VAR% のまま、値の型も保って書く' {
+        Mock Get-PathRegistryValue {
+            [pscustomobject]@{
+                Value = '%USERPROFILE%\AppData\Local\Microsoft\WindowsApps;C:\Py\Python313\;C:\Py\Python313\Scripts'
+                Kind  = [Microsoft.Win32.RegistryValueKind]::ExpandString
+            }
+        }
+        Remove-PathEntry -Path 'c:\py\python313' | Should -BeTrue
+        Should -Invoke Set-PathRegistryValue -Times 1 -ParameterFilter {
+            $Scope -eq 'User' -and
+            $Value -eq '%USERPROFILE%\AppData\Local\Microsoft\WindowsApps;C:\Py\Python313\Scripts' -and
+            $Kind -eq [Microsoft.Win32.RegistryValueKind]::ExpandString
+        }
+    }
+
+    It '%VAR% で書かれた項目も、展開した値で比べて外す' {
+        Mock Get-PathRegistryValue {
+            [pscustomobject]@{ Value = '%TEMP%\x;C:\keep'; Kind = [Microsoft.Win32.RegistryValueKind]::ExpandString }
+        }
+        Remove-PathEntry -Path (Join-Path $env:TEMP 'x') | Should -BeTrue
+        Should -Invoke Set-PathRegistryValue -Times 1 -ParameterFilter { $Value -eq 'C:\keep' }
+    }
+
+    It '含まれていなければ書かずに false' {
+        Mock Get-PathRegistryValue {
+            [pscustomobject]@{ Value = 'C:\a;C:\b'; Kind = [Microsoft.Win32.RegistryValueKind]::String }
+        }
+        Remove-PathEntry -Path 'C:\c' -Scope Machine | Should -BeFalse
+        Should -Invoke Set-PathRegistryValue -Times 0
+    }
+}

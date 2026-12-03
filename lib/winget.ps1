@@ -42,6 +42,65 @@ function Add-UserPathEntry {
     return $true
 }
 
+# PATH の登録があるレジストリのキー ($Scope は 'User' か 'Machine')。
+function Get-PathRegistryKey {
+    param([Parameter(Mandatory)][ValidateSet('User', 'Machine')][string]$Scope)
+    if ($Scope -eq 'User') {
+        return [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+    }
+    return [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey(
+        'SYSTEM\CurrentControlSet\Control\Session Manager\Environment', $true)
+}
+
+# PATH の生の値 (%USERPROFILE% などを展開しない) と値の型を返す。無ければ Value は ''。
+function Get-PathRegistryValue {
+    param([Parameter(Mandatory)][ValidateSet('User', 'Machine')][string]$Scope)
+    $key = Get-PathRegistryKey -Scope $Scope
+    if (-not $key) { return [pscustomobject]@{ Value = ''; Kind = [Microsoft.Win32.RegistryValueKind]::ExpandString } }
+    try {
+        $value = $key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        $kind = if ($key.GetValueNames() -contains 'Path') { $key.GetValueKind('Path') } else { [Microsoft.Win32.RegistryValueKind]::ExpandString }
+        return [pscustomobject]@{ Value = [string]$value; Kind = $kind }
+    } finally {
+        $key.Close()
+    }
+}
+
+# PATH の生の値を、型 ($Kind) を保って書き込む。
+function Set-PathRegistryValue {
+    param(
+        [Parameter(Mandatory)][ValidateSet('User', 'Machine')][string]$Scope,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Value,
+        [Parameter(Mandatory)][Microsoft.Win32.RegistryValueKind]$Kind
+    )
+    $key = Get-PathRegistryKey -Scope $Scope
+    if (-not $key) { throw "PATH のレジストリキーを開けません ($Scope)" }
+    try { $key.SetValue('Path', $Value, $Kind) } finally { $key.Close() }
+}
+
+# $Scope ('User' / 'Machine') の PATH から $Path を取り除く。比べるときは各項目の環境変数を展開し、末尾の
+# \ / と大文字小文字の違いを無視する。取り除いたら true、含まれていなければ false を返す。idempotent。
+# 残す項目は書かれていたまま (%USERPROFILE% などを展開せず) 残し、値の型 (REG_EXPAND_SZ) も保つ
+# ([Environment]::SetEnvironmentVariable は展開済みの値を REG_SZ で書くので使わない)。Machine は管理者権限が要る。
+# 書き込みの通知 (WM_SETTINGCHANGE) は送らないので、既に開いているウィンドウには伝わらない。現在の
+# セッションの PATH も変えないので、要るなら呼び出し側で Update-SessionPath を呼ぶ。
+function Remove-PathEntry {
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [ValidateSet('User', 'Machine')][string]$Scope = 'User'
+    )
+    $current = Get-PathRegistryValue -Scope $Scope
+    if (-not $current.Value) { return $false }
+    $want = $Path.TrimEnd('\', '/')
+    $entries = @($current.Value -split ';' | Where-Object { $_ })
+    $kept = @($entries | Where-Object {
+            [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\', '/') -ine $want
+        })
+    if ($kept.Count -eq $entries.Count) { return $false }
+    Set-PathRegistryValue -Scope $Scope -Value ($kept -join ';') -Kind $current.Kind
+    return $true
+}
+
 # 現在のプロセスの PATH をレジストリ (Machine + User) から再合成する。winget は導入した
 # ツールのパスをレジストリの PATH には追加するが「実行中プロセスの PATH」は更新しないため、
 # 同じ run の後半で直前に winget 導入したツール (node/go/rustup/uv 等) を呼ぼうとすると

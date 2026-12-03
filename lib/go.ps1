@@ -170,13 +170,10 @@ function Get-GoMsiProduct {
 }
 
 # MSI 版の Go を無人で削除し、msiexec の終了コードを返す (0 = 成功、3010 = 成功だが再起動が要る)。
-# msiexec は System32 のフルパスで呼ぶ (管理者権限で動くので、PATH 上の同名の実行ファイルを拾わない)。
+# 実体は Invoke-MsiUninstall (lib/system.ps1)。
 function Invoke-GoMsiUninstall {
     param([Parameter(Mandatory)][string]$ProductCode)
-    $proc = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\msiexec.exe') `
-        -ArgumentList @('/x', $ProductCode, '/qn', '/norestart') `
-        -Wait -PassThru
-    return $proc.ExitCode
+    return (Invoke-MsiUninstall -ProductCode $ProductCode)
 }
 
 # $InstallDir を zip の中身で差し替える。失敗したら例外を投げる。既存の $InstallDir は元に戻し、

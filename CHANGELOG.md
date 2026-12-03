@@ -6,6 +6,16 @@
 
 ## [Unreleased]
 
+### Added
+- `lib/python.ps1`: Python 本体を Python Install Manager（`pymanager`）で導入し、パッチ版を追う `Install-Python
+  -Version <X.Y>` を足した。`-RemoveLegacy` を付けると、その版が入ったことを確かめた後に、従来のインストーラーで
+  入れた Python（bundle、空のインストール先と PATH の登録、legacy launcher）を系列を問わず撤去する。全ユーザー向けの
+  削除は管理者権限があるときだけ行う。doctor 向けに `Get-PythonManagedRuntime` /
+  `Get-PythonLegacyBundle` / `Get-PythonLegacyLauncher` も足した
+- `lib/winget.ps1`: ユーザーかシステムの PATH から項目を取り除く `Remove-PathEntry` を足した。残す項目は
+  `%USERPROFILE%` などを展開せずに残し、値の型（REG_EXPAND_SZ）も保つ
+- `lib/system.ps1`: MSI を無人で削除する `Invoke-MsiUninstall` を足した。`Invoke-GoMsiUninstall` はこれを呼ぶ
+
 ## [0.31.1] - 2026-12-01
 
 ### Fixed
