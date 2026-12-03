@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-04
+
 ### Added
 - `lib/python.ps1`: Python 本体を Python Install Manager（`pymanager`）で導入し、パッチ版を追う `Install-Python
   -Version <X.Y>` を足した。`-RemoveLegacy` を付けると、その版が入ったことを確かめた後に、従来のインストーラーで
@@ -794,6 +796,7 @@
 - Tier1 CI（Pester モックテスト + PSScriptAnalyzer + 構文 parse、`windows-latest`）と
   Tier2 手動スモーク手順（Windows Sandbox）。
 
+[0.32.0]: https://github.com/kan/booch-win/releases/tag/v0.32.0
 [0.31.1]: https://github.com/kan/booch-win/releases/tag/v0.31.1
 [0.31.0]: https://github.com/kan/booch-win/releases/tag/v0.31.0
 [0.30.0]: https://github.com/kan/booch-win/compare/v0.29.0...v0.30.0
