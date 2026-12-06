@@ -63,7 +63,7 @@ jobs:
           persist-credentials: false
 
       # booch-win 本体は Node を使わない。tagpr-scripts のテストと postVersionCommand と同じ 24 に揃える。
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
 
