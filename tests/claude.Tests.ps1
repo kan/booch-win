@@ -398,6 +398,21 @@ Built-in plugins:
         Get-ClaudePluginName | Should -Be @('codex')
     }
 
+    It '--json が終了コード 0 でも JSON として読めなければ表示用の出力から拾う (例外で止めない)' {
+        Mock Get-ClaudeCommand { 'claude' }
+        Mock Invoke-Quiet { $global:LASTEXITCODE = 0; "Update available`n[{`"id`": `"codex@openai-codex`"}]" } -ParameterFilter { $Block.ToString() -match '--json' }
+        Mock Invoke-Quiet { $global:LASTEXITCODE = 0; "  ❯ codex@openai-codex`n    Version: 1.0.6`n" } -ParameterFilter { $Block.ToString() -notmatch '--json' }
+        Get-ClaudePluginName | Should -Be @('codex')
+    }
+
+    It '--json が空の配列なら表示用の出力を見に行かない' {
+        Mock Get-ClaudeCommand { 'claude' }
+        Mock Invoke-Quiet { $global:LASTEXITCODE = 0; '[]' } -ParameterFilter { $Block.ToString() -match '--json' }
+        Mock Invoke-Quiet { $global:LASTEXITCODE = 0; "  ❯ codex@openai-codex`n" } -ParameterFilter { $Block.ToString() -notmatch '--json' }
+        Get-ClaudePluginName | Should -BeNullOrEmpty
+        Should -Invoke Invoke-Quiet -Times 0 -Exactly -ParameterFilter { $Block.ToString() -notmatch '--json' }
+    }
+
     It 'claude 不在なら空を返す' {
         Mock Get-ClaudeCommand { $null }
         Get-ClaudePluginName | Should -BeNullOrEmpty

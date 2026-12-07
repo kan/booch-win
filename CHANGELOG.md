@@ -14,6 +14,10 @@
 - `Add-ClaudeMarketplace`（`lib/claude.ps1`）: 名前がハイフンの手前まで一致する別の marketplace が登録済みだと、
   add を飛ばしていた。`Get-ClaudeMarketplaceName` が返す名前と完全一致で比べる。`Get-ClaudeMarketplaceName` は、
   `--json` の出力を JSON として読めないときに例外で止まらず、表示用の出力から名前を拾う
+- `Get-ClaudePluginName`（`lib/claude.ps1`）: `claude plugin list --json` が終了コード 0 で JSON 以外の行を
+  混ぜると、`ConvertFrom-Json` の例外で止まり、`$ErrorActionPreference = 'Stop'` の利用側では
+  `Get-BoochWinAutoremovePlan` ごと中断していた。読めないときは、`--json` を持たない古い CLI と同じく
+  表示用の出力から拾う
 
 ## [0.32.0] - 2026-12-04
 
