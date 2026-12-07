@@ -19,7 +19,7 @@ jobs:
   tagpr:
     # SHA は scripts/tagpr/ に取り込んだ tagpr-scripts の commit。git subtree pull をする
     # PR で一緒に上げる（CLAUDE.md「scripts/tagpr の更新」）。
-    uses: kan/tagpr-scripts/.github/workflows/tagpr.yml@acd6fdd62871cc7acc6c33fc7e1ceb314e82e428
+    uses: kan/tagpr-scripts/.github/workflows/tagpr.yml@be6095beb0c6fe918900c5e1d38f2309e0b94268
     # 共通の workflow が得る権限の上限。4 つとも書く。
     permissions:
       contents: write       # リリースのブランチとタグを push する
