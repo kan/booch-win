@@ -193,9 +193,15 @@ function Get-ClaudePluginName {
     if (-not $cmd) { return @() }
     $json = Invoke-Quiet { & $cmd plugin list --json 2>$null | Out-String }
     if ($LASTEXITCODE -eq 0 -and $json) {
-        return @(($json | ConvertFrom-Json) |
-            Where-Object { $_.scope -ne 'session' -and $_.id -notlike '*@builtin' } |
-            ForEach-Object { ($_.id -split '@')[0] })
+        # JSON の前に通知などが混ざって変換できなければ、古い CLI と同じく表示用の出力へ落とす
+        # (Get-ClaudeMarketplaceName と同じ)。空の一覧は返さない (autoremove の判断を誤らせる)。
+        try {
+            return @(($json | ConvertFrom-Json -ErrorAction Stop) |
+                Where-Object { $_.scope -ne 'session' -and $_.id -notlike '*@builtin' } |
+                ForEach-Object { ($_.id -split '@')[0] })
+        } catch {
+            Write-Verbose "plugin list --json を解釈できない: $_"
+        }
     }
     $names = New-Object System.Collections.Generic.List[string]
     foreach ($line in ((Get-ClaudePluginList) -split "`r?`n")) {
