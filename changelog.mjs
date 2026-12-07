@@ -105,6 +105,13 @@ export function versionHeadings(text) {
 }
 
 /**
+ * プレリリースのタグ（`vX.Y.Z-*`）か。`release-notes.mjs` は `Unreleased` の節を出し、
+ * `release-tag.mjs` は npm の dist-tag を `next` にする。2 つが同じ規則で見るためにここに置く
+ * @param {string} tag
+ */
+export const isPrereleaseTag = (tag) => /^v\d+\.\d+\.\d+-/.test(tag);
+
+/**
  * `X.Y.Z` どうしを比べる。`a` が新しければ正、古ければ負、同じなら 0。
  * @param {string} a
  * @param {string} b
@@ -300,6 +307,15 @@ export function stampRelease(text, { version, current, repo, date }) {
         'instead of merging a new release pull request',
     );
   }
+  // **提案する版の節が既にあれば落とす。** 上の検査が効いていれば、ここに当たるのはタグが 1 つも
+  // 無い repo で、tagpr の提案が古い節の版と重なったとき。通すと同じ版の節とリンクが 2 つずつでき、
+  // タグを打った後の `release-notes.mjs` が「節が 2 つ」で落ちる
+  if (findSection(text, version) !== null) {
+    throw new ReleaseError(
+      `CHANGELOG.md already has "## [${version}]", the version tagpr proposes. ` +
+        `Tag the commit that released it as v${version} first, so that tagpr proposes the next version`,
+    );
+  }
   // 無いか空なら、ここで理由を出して落ちる
   readSection(text, 'Unreleased');
 
@@ -404,4 +420,26 @@ export function currentGithubRepo(env = process.env) {
     );
   }
   return repo;
+}
+
+/** 作業ディレクトリ（repo のルート）からの相対パス */
+export const tagprPath = '.tagpr';
+
+/**
+ * `.tagpr` の `tagpr.<key>` の値。`.tagpr` が無いか、キーが無ければ `null`。読み方は tagpr と同じ
+ * git config の形式なので、`git config` に任せる（`version-files.mjs` と `release-tag.mjs` が使う）。
+ * @param {string} key `versionFile`、`releaseBranch` など
+ * @returns {string | null}
+ */
+export function tagprConfig(key) {
+  try {
+    return execFileSync('git', ['config', '--file', tagprPath, '--get', `tagpr.${key}`], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+  } catch (e) {
+    // 終了コード 1 はキーが無い。ファイルが無いときも 1 になる
+    if (e?.status === 1) return null;
+    throw new ReleaseError(`Cannot read ${key} from ${tagprPath}: ${String(e?.stderr ?? e?.message).trim()}`);
+  }
 }
