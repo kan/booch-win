@@ -67,6 +67,106 @@ Describe 'Get-ClaudePluginVersion' {
     }
 }
 
+Describe 'Test-ClaudePluginInstalled' {
+    It 'plugin@marketplace が一致すれば導入済み' {
+        Test-ClaudePluginInstalled -Plugin 'pike-todo@pike' -PluginList $script:List | Should -BeTrue
+    }
+
+    It '名前がハイフンの手前まで一致する別のプラグインを導入済みとしない' {
+        # 一覧にあるのは pike-todo@pike だけ。pike@pike は未導入。
+        Test-ClaudePluginInstalled -Plugin 'pike@pike' -PluginList $script:List | Should -BeFalse
+    }
+
+    It 'marketplace 違いの同名プラグインを導入済みとしない' {
+        Test-ClaudePluginInstalled -Plugin 'pike-todo@other' -PluginList $script:List | Should -BeFalse
+    }
+
+    It 'marketplace を省いた名前は plugin 部分と完全一致で比べる' {
+        Test-ClaudePluginInstalled -Plugin 'pike-todo' -PluginList $script:List | Should -BeTrue
+        Test-ClaudePluginInstalled -Plugin 'pike' -PluginList $script:List | Should -BeFalse
+    }
+
+    It 'Version 行を持たない項目も導入済みとする' {
+        $list = "  ❯ broken@mkt`n    Status: ✔ enabled`n"
+        Test-ClaudePluginInstalled -Plugin 'broken@mkt' -PluginList $list | Should -BeTrue
+    }
+
+    It 'list を渡さないときは取得しに行き、取れなければ未導入' {
+        Mock Get-ClaudePluginList { '' }
+        Test-ClaudePluginInstalled -Plugin 'pike-todo@pike' | Should -BeFalse
+        Should -Invoke Get-ClaudePluginList -Times 1 -Exactly
+    }
+}
+
+Describe 'Enable-ClaudePlugin' {
+    BeforeEach {
+        $script:Msgs = @()
+        $script:Calls = @()
+        Mock Write-Ok { $script:Msgs += $Msg }
+        Mock Write-Info { }
+        Mock Write-Fail { $script:Msgs += "FAIL: $Msg" }
+        Mock Get-ClaudeCommand { 'claude' }
+        Mock Invoke-WithGitHubHttps { & $Script }
+        Mock Invoke-Quiet { $script:Calls += $Block.ToString(); $global:LASTEXITCODE = 0 }
+        Mock Get-ClaudePluginList { $script:List }
+    }
+
+    It '名前が前方一致する別のプラグインしか無ければ install する' {
+        # pike-todo@pike だけが導入済みのとき、pike は未導入として扱う (#24)。
+        Enable-ClaudePlugin -Plugin 'pike@pike' -ShortName 'pike' -PluginList $script:List
+        ($script:Calls -join "`n") | Should -Match 'plugin install'
+        ($script:Calls -join "`n") | Should -Not -Match 'plugin update'
+        $script:Msgs | Should -Be @('pike plugin: installed')
+    }
+
+    It 'marketplace 違いの同名プラグインしか無ければ install する' {
+        Enable-ClaudePlugin -Plugin 'pike-todo@other' -ShortName 'pike-todo' -PluginList $script:List
+        ($script:Calls -join "`n") | Should -Match 'plugin install'
+        $script:Msgs | Should -Be @('pike-todo plugin: installed')
+    }
+
+    It '導入済みなら install せず update する' {
+        Enable-ClaudePlugin -Plugin 'pike-todo@pike' -ShortName 'pike-todo' -PluginList $script:List
+        ($script:Calls -join "`n") | Should -Match 'plugin update'
+        ($script:Calls -join "`n") | Should -Not -Match 'plugin install'
+        $script:Msgs | Should -Be @('pike-todo plugin: already enabled (0.2.0)')
+    }
+}
+
+Describe 'Add-ClaudeMarketplace' {
+    BeforeEach {
+        $script:Msgs = @()
+        $script:Calls = @()
+        Mock Write-Ok { $script:Msgs += $Msg }
+        Mock Write-Info { }
+        Mock Write-Fail { $script:Msgs += "FAIL: $Msg" }
+        Mock Get-ClaudeCommand { 'claude' }
+        Mock Invoke-WithGitHubHttps { & $Script }
+        Mock Invoke-Quiet { $script:Calls += $Block.ToString(); $global:LASTEXITCODE = 0 }
+    }
+
+    It '登録済みなら add しない' {
+        Mock Get-ClaudeMarketplaceName { @('acme') }
+        Add-ClaudeMarketplace -Repo 'acme/plugins' -Name 'acme'
+        $script:Calls | Should -BeNullOrEmpty
+        $script:Msgs | Should -Be @('acme marketplace: already added')
+    }
+
+    It '名前がハイフンの手前まで一致する別の marketplace しか無ければ add する' {
+        Mock Get-ClaudeMarketplaceName { @('acme-tools') }
+        Add-ClaudeMarketplace -Repo 'acme/plugins' -Name 'acme'
+        ($script:Calls -join "`n") | Should -Match 'marketplace add'
+        $script:Msgs | Should -Be @('acme marketplace: added')
+    }
+
+    It '登録済みが無ければ add する' {
+        # --json は利用者が add したものだけを返す。組込みや From claude.ai: の項目では判定しない。
+        Mock Get-ClaudeMarketplaceName { @() }
+        Add-ClaudeMarketplace -Repo 'acme/plugins' -Name 'acme'
+        ($script:Calls -join "`n") | Should -Match 'marketplace add'
+    }
+}
+
 Describe 'Get-ClaudeVersion' {
     # claude の有無の判断点は Get-ClaudeCommand (実体解決) であって Test-Cmd ではない —
     # あちらは種別を絞らない Get-Command なので、同名の関数・エイリアスがあると未導入でも
@@ -440,6 +540,13 @@ Configured marketplaces:
     Source: GitHub (openai/codex-plugin-cc)
 "@ } -ParameterFilter { $Block.ToString() -notmatch '--json' }
         Get-ClaudeMarketplaceName | Should -Be @('claude-plugins-official', 'openai-codex')
+    }
+
+    It '--json が JSON として読めなければ表示用の出力から拾う (例外で止めない)' {
+        Mock Get-ClaudeCommand { 'claude' }
+        Mock Invoke-Quiet { $global:LASTEXITCODE = 0; "Update available`n[" } -ParameterFilter { $Block.ToString() -match '--json' }
+        Mock Invoke-Quiet { $global:LASTEXITCODE = 0; "  ❯ acme`n    Source: GitHub (acme/plugins)`n" }
+        Get-ClaudeMarketplaceName | Should -Be @('acme')
     }
 
     It 'claude 不在なら空を返す' {
