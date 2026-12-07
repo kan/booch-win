@@ -6,6 +6,15 @@
 
 ## [Unreleased]
 
+### Fixed
+- `Enable-ClaudePlugin`（`lib/claude.ps1`）: 名前がハイフンの手前まで一致する別のプラグイン（`pike` に対する
+  `pike-todo@acme`）や、marketplace が違う同名のプラグインが導入済みだと、未導入のプラグインを `already enabled`
+  と報告して install しなかった。`claude plugin list` の `❯` 行の id を `plugin@marketplace` と完全一致で比べる
+  （新設の `Test-ClaudePluginInstalled`）
+- `Add-ClaudeMarketplace`（`lib/claude.ps1`）: 名前がハイフンの手前まで一致する別の marketplace が登録済みだと、
+  add を飛ばしていた。`Get-ClaudeMarketplaceName` が返す名前と完全一致で比べる。`Get-ClaudeMarketplaceName` は、
+  `--json` の出力を JSON として読めないときに例外で止まらず、表示用の出力から名前を拾う
+
 ## [0.32.0] - 2026-12-04
 
 ### Added

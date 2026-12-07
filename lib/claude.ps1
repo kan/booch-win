@@ -250,8 +250,9 @@ function Show-ClaudePlugins {
 # (Linux 側で kan/pike の marketplace.json 消失を数日見逃した)。setup の警告は実行を見て
 # いないと流れて消えるため、状態として見る場所が要る。
 # $Marketplaces は @{ Repo='owner/name'; Name='表示名' } の配列 (config の $ClaudeMarketplaces)。
-# 判定は list の "Source: GitHub (owner/name)" を固定文字列で照合する (Add-ClaudeMarketplace
-# と同じ規約。名前だけの照合より、参照先の付け替えにも気付ける)。
+# 判定は list の "Source: GitHub (owner/name)" を固定文字列で照合する (名前だけの照合より、
+# 参照先の付け替えにも気付ける)。Add-ClaudeMarketplace は Get-ClaudeMarketplaceName の名前と
+# 完全一致で判定するので、ここで表示名 (Name) の一致も見る。
 function Show-ClaudeMarketplaces {
     param(
         # 既定は空 = 何も出さない。Mandatory にすると宣言を空にした瞬間 (marketplace を全部
@@ -313,6 +314,27 @@ function Get-ClaudePluginVersion {
     return ''
 }
 
+# プラグインが導入済みかを返す。list の「❯ <plugin@marketplace>」行の id を $Plugin と
+# 完全一致で比べる (Get-ClaudePluginVersion と同じ判定)。名前だけを語境界で見ると、
+# `pike` が `pike-todo@acme` に一致し (`\b` は `-` の手前でも成立する)、marketplace 違いの
+# 同名プラグインも導入済みになる。Version 行を持たない項目もあるので、版の有無では代用しない。
+# $Plugin に `@` が無い (marketplace を省いた) ときは、id の plugin 部分と完全一致で比べる。
+# `claude plugin install` は名前だけでも受けるので、そう書いた呼び出し側を毎回 install に回さない。
+function Test-ClaudePluginInstalled {
+    param(
+        [Parameter(Mandatory)][string]$Plugin,   # plugin@marketplace (plugin だけも可)
+        [string]$PluginList
+    )
+    if (-not $PluginList) { $PluginList = Get-ClaudePluginList }
+    $bare = -not $Plugin.Contains('@')
+    foreach ($line in ($PluginList -split "`r?`n")) {
+        if ($line -notmatch '^\s*❯\s+(\S+)') { continue }
+        $id = if ($bare) { ($Matches[1] -split '@')[0] } else { $Matches[1] }
+        if ($id -eq $Plugin) { return $true }
+    }
+    return $false
+}
+
 # 渡された scriptblock を実行する間だけ、github SSH→HTTPS 書き換えの GIT_CONFIG_*
 # を環境変数に立てる (Linux job_claude と同じ手当て)。プラグイン/マーケットプレイスの
 # clone が github SSH (git@github.com:) になると、非対話では ssh.exe + 1Password で
@@ -347,9 +369,9 @@ function Add-ClaudeMarketplace {
     )
     $cmd = Get-ClaudeCommand
     if (-not $cmd) { return }
-    $list = Invoke-Quiet { & $cmd plugin marketplace list 2>&1 | Out-String }
-    # 行頭の非単語文字 (空白 + 選択マーカー `❯`) を読み飛ばす。Enable-ClaudePlugin と同様。
-    if ($list -match "(?m)^[^\w]*$([regex]::Escape($Name))\b") {
+    # 登録済みの名前と完全一致で比べる。表示用の一覧を語境界で見ると、`acme` が登録済みの
+    # `acme-tools` に一致して add を飛ばす (`\b` は `-` の手前でも成立する)。
+    if ((Get-ClaudeMarketplaceName) -contains $Name) {
         Write-Ok "$Name marketplace: already added"
         return
     }
@@ -373,7 +395,13 @@ function Get-ClaudeMarketplaceName {
     if (-not $cmd) { return @() }
     $json = Invoke-Quiet { & $cmd plugin marketplace list --json 2>$null | Out-String }
     if ($LASTEXITCODE -eq 0 -and $json) {
-        return @(($json | ConvertFrom-Json) | ForEach-Object { $_.name })
+        # JSON の前に通知などが混ざって変換できなければ、表示用の出力へ落とす。
+        # Add-ClaudeMarketplace が setup の途中で呼ぶので、例外で setup ごと止めない。
+        try {
+            return @(($json | ConvertFrom-Json -ErrorAction Stop) | ForEach-Object { $_.name })
+        } catch {
+            Write-Verbose "marketplace list --json を解釈できない: $_"
+        }
     }
     $out = Invoke-Quiet { & $cmd plugin marketplace list 2>&1 | Out-String }
     $names = New-Object System.Collections.Generic.List[string]
@@ -471,7 +499,7 @@ function Update-ClaudeMarketplace {
 #     更新されたプラグインが永久に降ってこない (Linux booch の booch_claude_plugin_ensure
 #     と対)。update 失敗は致命でないので握り、版が変わったときだけそう報告する。
 #   - $PluginList を渡すとその文字列で判定する (未指定なら都度取得)。
-# $ShortName は claude plugin list 上の表示名 (例: rust-analyzer-lsp)。
+# $ShortName は報告に使う表示名 (例: rust-analyzer-lsp)。導入済みの判定には使わない。
 function Enable-ClaudePlugin {
     param(
         [Parameter(Mandatory)][string]$Plugin,
@@ -481,12 +509,10 @@ function Enable-ClaudePlugin {
     $cmd = Get-ClaudeCommand
     if (-not $cmd) { return }
     if (-not $PluginList) { $PluginList = Get-ClaudePluginList }
-    # ShortName を素の部分一致で見ると、別プラグイン名や説明文に同じ部分文字列が
-    # 含まれたとき「有効化済み」と誤認しうる。行頭の非単語文字 (前置空白 + 選択
-    # マーカー `❯`) を読み飛ばしてから語境界の厳密一致にし、ShortName は正規表現
-    # エスケープしてメタ文字を無効化する。`^\s*` だと `❯ ` を越えられず常に不一致に
-    # なる (= 毎回再 install を試みる) ため `^[^\w]*` を使う。
-    if ($PluginList -match "(?m)^[^\w]*$([regex]::Escape($ShortName))\b") {
+    # 導入済みかは plugin@marketplace の完全一致で見る (Test-ClaudePluginInstalled)。
+    # ShortName で見ると、名前が前方一致する別のプラグインや marketplace 違いの同名
+    # プラグインを導入済みと誤認し、install を飛ばす。
+    if (Test-ClaudePluginInstalled -Plugin $Plugin -PluginList $PluginList) {
         # 版は update の前後で取り直す ($PluginList は update 前のスナップショットなので、
         # 後の版をそこから読むと必ず「変わっていない」になる)。
         $old = Get-ClaudePluginVersion -Plugin $Plugin -PluginList $PluginList
