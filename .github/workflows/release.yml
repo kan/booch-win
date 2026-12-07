@@ -39,7 +39,7 @@ jobs:
           persist-credentials: false
 
       # ランナー同梱の Node は版がイメージ次第なので、tagpr-scripts のテストと同じ 24 に揃える。
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
 
@@ -97,7 +97,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
 
