@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.32.1] - 2026-12-07
+
 ### Fixed
 - `Enable-ClaudePlugin`（`lib/claude.ps1`）: 名前がハイフンの手前まで一致する別のプラグイン（`pike` に対する
   `pike-todo@acme`）や、marketplace が違う同名のプラグインが導入済みだと、未導入のプラグインを `already enabled`
@@ -809,6 +811,7 @@
 - Tier1 CI（Pester モックテスト + PSScriptAnalyzer + 構文 parse、`windows-latest`）と
   Tier2 手動スモーク手順（Windows Sandbox）。
 
+[0.32.1]: https://github.com/kan/booch-win/releases/tag/v0.32.1
 [0.32.0]: https://github.com/kan/booch-win/releases/tag/v0.32.0
 [0.31.1]: https://github.com/kan/booch-win/releases/tag/v0.31.1
 [0.31.0]: https://github.com/kan/booch-win/releases/tag/v0.31.0
