@@ -6,6 +6,11 @@
 
 ## [Unreleased]
 
+### Changed
+- `scaffold` の雛形の `CLAUDE.md`（`templates/dotfiles-win/CLAUDE.md`）: `.gitattributes` の記述を実際の行
+  （`* text=auto eol=lf`）に合わせた。`.cmd` を LF にする理由に、上流の検証結果
+  （[#8](https://github.com/kan/booch-win/issues/8)）をまとめた
+
 ## [0.32.1] - 2026-12-07
 
 ### Fixed
