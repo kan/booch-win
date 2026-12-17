@@ -38,7 +38,7 @@ function Test-DirectoryInSync {
 }
 
 # $SrcDir 直下のファイルを $DstDir へ一方向で配置する (内容が違うものだけコピー)。$SyncPairs の
-# 双方向同期と違い「repo 側が正本」の配布用 (公開鍵・同梱データなど)。配置先が無ければ作る。
+# 双方向同期と違い「repo 側を元にする」配布用 (公開鍵・同梱データなど)。配置先が無ければ作る。
 # コピーしたファイル名の配列を返す (表示や件数は呼び出し側が決める)。$SrcDir が無ければ空配列。
 function Copy-FilesIfChanged { # SrcDir DstDir [Filter]
     param(
@@ -62,7 +62,7 @@ function Copy-FilesIfChanged { # SrcDir DstDir [Filter]
 # ------------------------------------------------------------
 # SyncPairs の表示ラベル
 # doctor の config files 表示と setup 末尾の Invoke-Sync が同じ見た目に
-# なるよう、ラベル導出をここに一元化する。repo 相対パスから共通ノイズの
+# なるよう、ラベルを作る処理をここに一元化する。repo 相対パスから共通ノイズの
 # `claude/skills/` 接頭辞を落とす (例: japanese-tech-writing/SKILL.md)。
 # ------------------------------------------------------------
 function Get-SyncPairLabel {
@@ -100,7 +100,7 @@ function Write-TextFile {
 # 機械固有値の展開 / 正規化（SyncPairs の Transform 用）
 #
 # リポジトリ側 (gitconfig-win) は機械非依存のベア名 op-ssh-sign.exe を
-# 正本として持つ。一方 1Password デスクトップアプリは gpg.ssh.program を
+# 元の値として持つ。一方 1Password デスクトップアプリは gpg.ssh.program を
 # 自分が配置した絶対パスにしたがり、そうでないと「gitconfig を修正
 # しますか」という通知を出し続ける。そこで:
 #   - 展開 (repo → 環境): program 行をこの PC の絶対パスへ書き換える

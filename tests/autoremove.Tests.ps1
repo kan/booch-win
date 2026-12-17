@@ -151,7 +151,7 @@ Describe 'Get-BoochWinAutoremovePlan' {
         }
     }
 
-    It 'MarketplacesRoot 未指定なら mktclone の走査先を config dir 配下から導出する' {
+    It 'MarketplacesRoot 未指定なら mktclone の走査先を config dir 配下にする' {
         Mock Test-ClaudeInstalled { $true }
         Mock Get-BoochWinInstalledPlugin { @() }
         Mock Get-BoochWinRegisteredMarketplace { @() }
@@ -183,7 +183,7 @@ Describe 'Invoke-BoochWinAutoremoveOne' {
         Mock Write-Host {}; Mock Write-Ok {}; Mock Write-Info {}; Mock Write-Warn {}; Mock Write-Fail {}
     }
 
-    It 'mktclone の安全弁 Root を ConfigDir 配下から導出する' {
+    It 'mktclone の安全弁 Root を ConfigDir 配下にする' {
         $alt    = Join-Path $TestDrive ('cfg_' + [guid]::NewGuid().ToString('N'))
         $target = Join-Path $alt 'plugins\marketplaces\ghost'
         New-Item -ItemType Directory -Path $target -Force | Out-Null

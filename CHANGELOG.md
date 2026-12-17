@@ -1,8 +1,8 @@
 # Changelog
 
 このプロジェクトの主な変更を記録する。形式は [Keep a Changelog](https://keepachangelog.com/ja/1.1.0/)、
-バージョニングは [Semantic Versioning](https://semver.org/lang/ja/) に従う。バージョンの正本は
-ルートの `VERSION`（`booch-win version` と git タグ `v<...>` をこれに一致させる）。
+バージョニングは [Semantic Versioning](https://semver.org/lang/ja/) に従う。バージョンは
+ルートの `VERSION` に持つ（`booch-win version` と git タグ `v<...>` をこれに一致させる）。
 
 ## [Unreleased]
 

@@ -204,7 +204,7 @@ help がそのまま API doc になるよう、`lib/*.ps1` を足したり変え
 - 型制約付き引数は `[type]$name` として自動併記される。
 
 新しい `lib/*.ps1` を足せば `booch-win help` に自動で載ります（登録簿の更新は不要）。抽出規約の
-詳細は `lib/apidoc.ps1` の冒頭コメントを正本にします。
+詳細は `lib/apidoc.ps1` の冒頭コメントを基準にします。
 
 ## 開発・テスト
 
@@ -242,7 +242,7 @@ dotfiles-win.cmd}`、`README.md`、`CLAUDE.md`、`.gitattributes` の最小構�
 
 ## リリース
 
-バージョンの正本はルートの [`VERSION`](VERSION)（SemVer 1 行）。`booch-win version` と git タグ
+バージョンはルートの [`VERSION`](VERSION)（SemVer 1 行）に持つ。`booch-win version` と git タグ
 `v<...>` をこれに一致させる。各版はタグと GitHub Release（ノートは CHANGELOG の節）で示し、配布は
 clone / submodule（tarball は付けない）。**消費側（dotfiles-win）は submodule をリリースタグに
 pin する**（`vendor/booch-win` を新タグへ進めてコミット）。
@@ -250,7 +250,7 @@ pin する**（`vendor/booch-win` を新タグへ進めてコミット）。
 リリースは [tagpr](https://github.com/Songmu/tagpr) で行う。処理は
 [kan/tagpr-scripts](https://github.com/kan/tagpr-scripts) の共通の workflow とスクリプトで、
 `scripts/tagpr/` に `git subtree` で取り込んでいる（設定はルートの `.tagpr`）。各段の挙動と、run が
-失敗したときの扱いの正本は tagpr-scripts の README「The tagpr workflow」。変更は PR で入れ、利用者に
+失敗したときの扱いは tagpr-scripts の README「The tagpr workflow」を基準にする。変更は PR で入れ、利用者に
 届く変更はその PR で `CHANGELOG.md` の `## [Unreleased]` に書く（CLAUDE.md「変更の入れ方（PR 運用）」）。
 
 1. main へのマージのたびに `.github/workflows/tagpr.yml` がリリース PR を作り直す。`VERSION` と

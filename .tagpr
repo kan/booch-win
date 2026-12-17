@@ -3,7 +3,7 @@
 [tagpr]
 	releaseBranch = main
 	vPrefix = true
-	# 版の正本はルートの VERSION（版の文字列だけ）。tagpr が書き換え、
+	# 版はルートの VERSION（版の文字列だけ）に持つ。tagpr が書き換え、
 	# release-prepare.mjs が提案された版と一致するかを確かめる。
 	versionFile = VERSION
 	# CHANGELOG.md は "## [Unreleased]" に手で書く。scripts/tagpr/release-prepare.mjs が
