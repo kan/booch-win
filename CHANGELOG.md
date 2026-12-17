@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.32.2] - 2026-12-17
+
 ### Changed
 - `scaffold` の雛形の `CLAUDE.md`（`templates/dotfiles-win/CLAUDE.md`）: `.gitattributes` の記述を実際の行
   （`* text=auto eol=lf`）に合わせた。`.cmd` を LF にする理由に、上流の検証結果
@@ -816,6 +818,7 @@
 - Tier1 CI（Pester モックテスト + PSScriptAnalyzer + 構文 parse、`windows-latest`）と
   Tier2 手動スモーク手順（Windows Sandbox）。
 
+[0.32.2]: https://github.com/kan/booch-win/releases/tag/v0.32.2
 [0.32.1]: https://github.com/kan/booch-win/releases/tag/v0.32.1
 [0.32.0]: https://github.com/kan/booch-win/releases/tag/v0.32.0
 [0.31.1]: https://github.com/kan/booch-win/releases/tag/v0.31.1
