@@ -1,8 +1,8 @@
 # booch-win 開発ガイド
 
 booch-win は Windows 向けの再実行可能な開発環境ブートストラップ／同期基盤。Linux 版
-[booch](https://github.com/kan/booch) の対（Bash→PowerShell）。**使い方と API の正本は
-[README.md](README.md)**。この CLAUDE.md は **booch-win 自体を安全に修正し拡張するための
+[booch](https://github.com/kan/booch) の対（Bash→PowerShell）。**使い方と API は
+[README.md](README.md) を基準にする**。この CLAUDE.md は **booch-win 自体を安全に修正し拡張するための
 ルールと tips** に絞る。
 
 背景: dotfiles-win 系スクリプトに混在しがちな汎用処理（winget / sync / bootstrap 等）の
@@ -67,7 +67,7 @@ node scripts/tagpr/verify-subtree.mjs                        # scripts/tagpr/ �
 
 - ネットワーク / winget / gh / git を伴う処理は seam に切り出し、スタブで分岐を純粋に検証する。
 - 実 winget、実認証、実 clone までの実地スモークは使い捨ての near-clean な Windows で行う
-  （`tests/sandbox/manual-smoke.md`）。ホスト型 CI では不可能なのでそこを手動の正とする。
+  （`tests/sandbox/manual-smoke.md`）。ホスト型 CI では不可能なので、手動のスモークの結果を基準にする。
 
 ## CI のワークフロー
 
@@ -100,7 +100,7 @@ tagpr はマージされた PR からリリース PR を組み立てるので、
 
 - **利用者に届く変更は、その PR で `CHANGELOG.md` の `## [Unreleased]` に行を足す**。この節が
   そのまま Release の本文になる。節の中は小見出し（`### Added` / `### Changed` / `### Fixed` など）で
-  分ける。書式の制約は tagpr-scripts の README「What the CHANGELOG has to look like」を正本にする
+  分ける。書式の制約は tagpr-scripts の README「What the CHANGELOG has to look like」を基準にする
   （節の中のリンクはインラインで書く、参照リンクを使わない、`[Unreleased]` の compare リンクを置かない、など）。
 - **機能の追加（minor を上げる変更）は、その PR に `enhancement` ラベルを付ける**
   （`.tagpr` の `minorLabels`）。付けなければ tagpr は patch を提案する。
@@ -110,7 +110,7 @@ tagpr はマージされた PR からリリース PR を組み立てるので、
 ## scripts/tagpr の更新
 
 - **`scripts/tagpr/` を手で編集しない**。変更は kan/tagpr-scripts で行い、`git subtree pull -S` で
-  取り込む。手順の正本は tagpr-scripts の README「Changing it」。
+  取り込む。手順は tagpr-scripts の README「Changing it」を基準にする。
 - **取り込んだ PR で、`tagpr.yml` と `tagpr-label.yml` の `uses: kan/tagpr-scripts/...@<SHA>` を
   取り込んだ commit へ上げる**。CI の `tagpr-subtree` ジョブ（`verify-subtree.mjs`）が食い違いで落ちる。
   Dependabot はこの行を上げない（`dependabot.yml` の `ignore`）。
@@ -118,5 +118,5 @@ tagpr はマージされた PR からリリース PR を組み立てるので、
 
 ## ドキュメントの保守
 
-API、構成、前提を変えたら **README.md も更新する**。使い方の正本は README、拡張ルールの正本は
-本ファイル（重複させない）。
+API、構成、前提を変えたら **README.md も更新する**。使い方は README、拡張ルールは
+本ファイルにだけ書く（重複させない）。

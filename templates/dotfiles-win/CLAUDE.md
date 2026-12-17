@@ -1,12 +1,12 @@
 # dotfiles-win 開発ノート
 
 このリポジトリは [booch-win](https://github.com/kan/booch-win) の `scaffold` で生成した骨組み。
-使い方は [README.md](README.md) が正本。ここは**このリポジトリを編集するときの決めごと**を残す。
+使い方は [README.md](README.md) を基準にする。ここは**このリポジトリを編集するときの決めごと**を残す。
 
 ## 改行コード / エンコーディング
 
 - `setup-win/` 配下の `.ps1` は **UTF-8 BOM + LF**（PS5.1 のファイル直実行で日本語が化けないため）。
-- 改行は原則 **LF 固定**（`.gitattributes` で `* eol=lf`）。bash ラッパー `dotfiles-win` の shebang を
+- 改行は原則 **LF 固定**（`.gitattributes` で `* text=auto eol=lf`）。bash ラッパー `dotfiles-win` の shebang を
   壊さないため。
 
 ### `.cmd` を LF にしている件（既知の判断）
@@ -20,13 +20,13 @@
 - それでも LF を採っている理由は次の 3 つ。
   1. リポジトリ全体を LF 固定にして shebang の破損や環境差を避ける方針と、一貫させるため
   2. 実運用中の同じ構成の `.cmd`（LF）が、Windows 11 の cmd.exe で問題なく動いているため
-  3. 本ファイルのラベルは末尾ではなく中間にあり、報告されている失敗条件に当たりにくいため
+  3. 上流で、報告されている失敗条件（ラベルがファイル末尾にあり、末尾改行も無い）でも、Windows 11 の
+     cmd.exe が LF のまま正常に動くことを確かめたため
+     （[kan/booch-win#8](https://github.com/kan/booch-win/issues/8)）
 - **もし** cmd.exe / PowerShell から拡張子なし `dotfiles-win` 呼び出しで
   「バッチラベルが見つかりません」が出たら、この `.cmd` を CRLF に切り替える
   （`.gitattributes` を `*.cmd text eol=crlf` にする）ことで解消できる。`.ps1` 本体と
   bash ラッパー経由の呼び出しはこの問題の影響を受けない。
-- 上流での検証結果は [kan/booch-win#8](https://github.com/kan/booch-win/issues/8)（クローズ済み）。
-  Windows 11 の cmd.exe では、ラベルがファイル末尾にあり末尾改行も無い条件でも、LF のまま正常に動いた。
 
 ## 構成の考え方
 
