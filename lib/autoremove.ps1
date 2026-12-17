@@ -59,7 +59,7 @@ function Get-BoochWinAutoremovePlan {
         # 走査する Claude の config dir。1 要素 = CLAUDE_CONFIG_DIR に入れる値で、空文字は
         # 「設定しない」= 既定 dir。既定は空文字 1 件 (= 既定 dir だけを見る従来の挙動)。
         [string[]]$ClaudeConfigDirs = @(''),
-        # marketplaces root の上書き (テスト用シーム)。空なら各 config dir 配下から導出する。
+        # marketplaces root の上書き (テスト用シーム)。空なら各 config dir 配下のパスを使う。
         [string]$MarketplacesRoot = '',
         [string]$CodexSkillsRoot  = (Join-Path $HOME '.codex\skills')
     )
@@ -145,7 +145,7 @@ function Remove-BoochWinDirUnder {
 }
 
 # 算出済みの plan 要素 1 件を実際に削除する。ConfigDir は plan 要素の同名フィールドを渡す
-# (どの config dir に対して消すか。空文字は既定 dir)。mktclone の安全弁 Root はそこから導出する
+# (どの config dir に対して消すか。空文字は既定 dir)。mktclone の安全弁 Root はそこをもとに作る
 # ので、plan と apply で同じ根拠になる。成功で $true。呼び出し側 (Invoke-BoochWinAutoremove) が
 # 確認後にのみ呼ぶ。
 function Invoke-BoochWinAutoremoveOne {
