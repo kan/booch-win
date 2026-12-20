@@ -390,7 +390,12 @@ function Merge-WingetSettingsJson {
             foreach ($k in @($node.Keys)) { $h[[string]$k] = ToOrderedNode $node[$k] }
             return $h
         }
-        if ($node -is [object[]]) { return @($node | ForEach-Object { ToOrderedNode $_ }) }
+        # 単項カンマで包んで返す。戻り値はパイプラインで 1 段展開されるので、包まないと
+        # 要素 1 つの配列が要素そのものに、空の配列が null に変わる。[object[]] に限らず
+        # IList で見るのは、$Settings に [string[]] や List を渡されても同じく展開されるため。
+        if ($node -is [System.Collections.IList]) {
+            return ,@(foreach ($item in $node) { ToOrderedNode $item })
+        }
         return $node
     }
     # 双方がオブジェクトのときだけ下位へ降りる。片方がスカラーなら型が変わっているので
@@ -411,14 +416,13 @@ function Merge-WingetSettingsJson {
     $text = $Json.TrimStart([char]0xFEFF).Trim()
     if ($text) {
         # PS7 の ConvertFrom-Json はコメント付き (JSONC) を読めてしまい、パース → 再直列化で
-        # コメントが落ちる。winget は settings.json のコメントを許すので、行頭コメントを
+        # コメントが落ちる。winget は settings.json のコメントを許すので、コメントを
         # 見つけた時点で投げて呼び出し側に触らせない。PS5.1 はそもそもパースできず例外に
         # なるので、版によって「消える / 消えない」が分かれるのを防ぐ意味もある。
-        # 行頭 (前が空白のみ) に限るのは、値の中の URL ("https://...") を誤検出しないため。
-        foreach ($line in ($text -split "`r?`n")) {
-            if ($line -match '^\s*(//|/\*)') {
-                throw 'コメント付き (JSONC) の設定は自動更新の対象外です'
-            }
+        # 先に文字列リテラルを空にするのは、値の中の URL ("https://...") を誤検出せず、
+        # 行末のコメントも見つけるため。
+        if (($text -replace '"(?:[^"\\]|\\.)*"', '""') -match '//|/\*') {
+            throw 'コメント付き (JSONC) の設定は自動更新の対象外です'
         }
         $parsed = ToOrderedNode (ConvertFrom-Json $text)
         if (-not ($parsed -is [System.Collections.IDictionary])) {
@@ -432,9 +436,13 @@ function Merge-WingetSettingsJson {
     # 比較は -Compress で整形を落としてから行う (書式の違いを変更と誤検知しない)。
     # -Depth は settings.json の入れ子には十分すぎる深さ。既定の 2 だと下位が
     # 文字列へ潰れて差分が消えるので必ず明示する。
+    # 序数比較なのは、-eq が大文字小文字の差を、-ceq がゼロ幅スペース等の見えない文字の
+    # 差を無視し、その値の書き換えを見落とすため。
     $depth = 32
-    $sameJson = (ConvertTo-Json $before -Depth $depth -Compress) -eq
-                (ConvertTo-Json $after  -Depth $depth -Compress)
+    $sameJson = [string]::Equals(
+        (ConvertTo-Json $before -Depth $depth -Compress),
+        (ConvertTo-Json $after  -Depth $depth -Compress),
+        [StringComparison]::Ordinal)
     return @{ Changed = (-not $sameJson); Json = (ConvertTo-Json $after -Depth $depth) }
 }
 
