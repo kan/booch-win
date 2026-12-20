@@ -37,21 +37,121 @@ function Test-DirectoryInSync {
     return $true
 }
 
+# パスの途中と末尾にある symlink / junction をすべてたどった先の絶対パスを返す。実在しない
+# 要素はそのまま残す (これから作るファイルのパスも渡せる)。
+# ResolveLinkTarget は PS5.1 に無いので、先頭の要素から順に LinkType と Target を見る。
+function Resolve-LinkedPath {
+    param([Parameter(Mandatory)][string]$Path)
+    $full = [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path))
+    # 上限は循環したリンクで終わらなくなるのを防ぐためのもの。
+    for ($hop = 0; $hop -lt 64; $hop++) {
+        $root = [IO.Path]::GetPathRoot($full)
+        $parts = @($full.Substring($root.Length).Split('\') | Where-Object { $_ })
+        $cur = $root
+        $next = $null
+        for ($i = 0; $i -lt $parts.Count; $i++) {
+            $name = $parts[$i]
+            # PS5.1 の GetFullPath は 8.3 形式の短い名前 (RUNNER~1) を展開しない。長い名前と
+            # 混ざると同じ場所でも文字列が一致しないので、親を検索して長い名前へ直す。
+            if ($name.Contains('~')) {
+                try {
+                    $hit = @(([IO.DirectoryInfo]$cur).GetFileSystemInfos($name))
+                    if ($hit.Count -eq 1) { $name = $hit[0].Name }
+                } catch { Write-Verbose "短い名前を展開できません: $cur $name" }
+            }
+            $child = [IO.Path]::Combine($cur, $name)
+            $item = Get-Item -LiteralPath $child -Force -ErrorAction SilentlyContinue
+            # HardLink も LinkType に出るが、たどる先を持たないので対象にしない。
+            if ($item -and $item.LinkType -in @('SymbolicLink', 'Junction') -and $item.Target) {
+                $target = [string]@($item.Target)[0]   # PS5.1 は配列、PS7 は文字列
+                # 接頭辞だけが落ちた 'UNC\server\share' も UNC パスとして扱う (相対パスとみなすと
+                # 別の場所を指し、repo の中かを見誤る)。
+                $target = $target -replace '^(\\[\\?]\?\\)?UNC\\', '\\' -replace '^\\[\\?]\?\\', ''
+                # ドライブ文字の無いボリュームのマウントポイントは、パスとしてたどれない。
+                if ($target -notlike 'Volume{*') {
+                    $next = [IO.Path]::Combine($cur, $target)   # 相対の target はリンクの親が起点
+                    for ($j = $i + 1; $j -lt $parts.Count; $j++) { $next = [IO.Path]::Combine($next, $parts[$j]) }
+                    break
+                }
+            }
+            $cur = $child
+        }
+        if (-not $next) { return $cur }
+        $full = [IO.Path]::GetFullPath($next)
+    }
+    return $full
+}
+
+# $Path が $Dir 自身かその配下か (文字列だけの比較。大文字小文字は Windows に合わせて無視)。
+function Test-PathUnder {
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Dir)
+    return ($Path.TrimEnd('\') + '\').StartsWith($Dir.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)
+}
+
+# 配置先 $Path が、symlink / junction を通って $RepoDir の中を指しているか。$true なら、そこへ
+# 書くと repo のファイルが変わる。doctor で配置先の状態を表示するときにも使える。
+# リンクを通らず repo の中に直接書かれた配置先は $false — 利用者が repo の中と分かって指定した
+# もので、$HOME 自体が repo の構成ではすべての配置先がこれに当たるため。
+function Test-PathLinkedIntoRepo {
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$RepoDir)
+    $real = Resolve-LinkedPath $Path
+    $realRepo = Resolve-LinkedPath $RepoDir
+    if (-not (Test-PathUnder $real $realRepo)) { return $false }
+
+    $toFull = { param($p) [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($p)) }
+    $given = & $toFull $Path
+    # repo の場所そのものがリンク経由でも、repo の中の同じ位置に行き着くなら直接の指定とみなす。
+    foreach ($repo in @((& $toFull $RepoDir), $realRepo)) {
+        if (Test-PathUnder $given $repo) {
+            $direct = $realRepo.TrimEnd('\') + $given.Substring($repo.TrimEnd('\').Length)
+            return ($direct.TrimEnd('\') -ne $real.TrimEnd('\'))
+        }
+    }
+    return $true
+}
+
+# $Dir を含む git repo のルートを返す (最も近い .git の場所)。見つからなければ $Dir 自身。
+function Get-ContainingRepoDir {
+    param([Parameter(Mandatory)][string]$Dir)
+    $given = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Dir)
+    foreach ($start in @($given, (Resolve-LinkedPath $Dir))) {
+        for ($d = $start; $d; $d = [IO.Path]::GetDirectoryName($d)) {
+            # worktree と submodule の .git はファイルなので、種類は問わない。
+            if (Test-Path -LiteralPath ([IO.Path]::Combine($d, '.git'))) { return $d }
+        }
+    }
+    return $given
+}
+
 # $SrcDir 直下のファイルを $DstDir へ一方向で配置する (内容が違うものだけコピー)。$SyncPairs の
 # 双方向同期と違い「repo 側を元にする」配布用 (公開鍵・同梱データなど)。配置先が無ければ作る。
 # コピーしたファイル名の配列を返す (表示や件数は呼び出し側が決める)。$SrcDir が無ければ空配列。
-function Copy-FilesIfChanged { # SrcDir DstDir [Filter]
+# 配置先がリンクを通って repo の中を指すときは、書かずに警告する。repo は $DotfilesDir で渡す。
+# 省略すると $SrcDir を含む git repo とみなす。
+function Copy-FilesIfChanged { # SrcDir DstDir [Filter] [DotfilesDir]
     param(
         [Parameter(Mandatory)][string]$SrcDir,
         [Parameter(Mandatory)][string]$DstDir,
-        [string]$Filter = '*'
+        [string]$Filter = '*',
+        [string]$DotfilesDir = ''
     )
     if (-not (Test-Path $SrcDir)) { return @() }
-    if (-not (Test-Path $DstDir)) { New-Item -ItemType Directory -Force $DstDir | Out-Null }
+    if (-not $DotfilesDir) { $DotfilesDir = Get-ContainingRepoDir $SrcDir }
+    if (-not (Test-Path $DstDir)) {
+        if (Test-PathLinkedIntoRepo $DstDir $DotfilesDir) {
+            Write-Warn ('{0}: リンクを通って repo の中 ({1}) を指すため、書き込みません' -f $DstDir, (Resolve-LinkedPath $DstDir))
+            return @()
+        }
+        New-Item -ItemType Directory -Force $DstDir | Out-Null
+    }
     $copied = @()
     foreach ($f in Get-ChildItem -Path $SrcDir -Filter $Filter -File) {
         $dst = Join-Path $DstDir $f.Name
         if (-not (Test-Path $dst) -or -not (Test-FilesEqual $f.FullName $dst)) {
+            if (Test-PathLinkedIntoRepo $dst $DotfilesDir) {
+                Write-Warn ('{0}: リンクを通って repo の中 ({1}) を指すため、書き込みません' -f $dst, (Resolve-LinkedPath $dst))
+                continue
+            }
             Copy-Item $f.FullName $dst -Force
             $copied += $f.Name
         }
@@ -122,15 +222,29 @@ function Get-OpSshSignPath {
 }
 
 # gitconfig 内の [gpg "ssh"] program 行の値を差し替える。インデント
-# (タブ) は保持。op-ssh-sign を含む program 行のみが対象。
+# (タブ)、値を囲む引用符、行末のコメントと改行 (CRLF / LF) は保持。op-ssh-sign.exe を
+# 値に持つ program 行のみが対象。
 function Set-GitGpgProgram {
     param([Parameter(Mandatory)][string]$Content, [Parameter(Mandatory)][string]$Value)
-    # 行末は [ \t]*$ に限定する。\s*$ だと \s が改行も含むため、置換が
-    # program 行末の改行まで飲み込んで後続行と連結してしまう。
-    $pattern = '(?m)^([ \t]*program[ \t]*=[ \t]*).*op-ssh-sign\.exe[ \t]*$'
+    # 引用符とコメントを落とさないのは、正規化 → 展開で環境側の行に戻らないと、取り込んだ
+    # 直後から「差分あり」になるため。行末は先読みで見るだけにする。\s*$ で一致させると
+    # \s が改行も含むので、改行まで置換されて後続行と連結してしまう。
+    $pattern = '(?mi)^(?<head>[ \t]*program[ \t]*=[ \t]*)' +
+        '(?:(?<q>")[^"\r\n]*op-ssh-sign\.exe"|[^"\r\n;#]*op-ssh-sign\.exe)' +
+        '(?<tail>[ \t]*(?:[;#][^\r\n]*)?)(?=\r?$)'
     return [regex]::Replace($Content, $pattern, {
-        param($m) $m.Groups[1].Value + $Value
+        param($m)
+        $q = $m.Groups['q'].Value
+        $m.Groups['head'].Value + $q + $Value + $q + $m.Groups['tail'].Value
     })
+}
+
+# 正規化した gitconfig に op-ssh-sign のパスが残っているか。Set-GitGpgProgram が想定していない
+# 書き方 (セクション見出しと同じ行にある、.exe が無い、行末のコメントにパスがある等) を、repo へ
+# 書く前に見つけるためのもの。行全体がコメントの行は見ない。
+function Test-GitGpgProgramPathLeft {
+    param([Parameter(Mandatory)][string]$Content)
+    return ($Content -match '(?m)^(?![ \t]*[#;]).*[\\/]op-ssh-sign')
 }
 
 # repo の内容をこの PC 用に展開する（ベア名 → 絶対パス）。
@@ -176,10 +290,15 @@ function Deploy-Pair {
 }
 
 # 環境 → repo へ取り込む（Transform 付きなら正規化してから書き込む）。
+# 正規化しても機械固有のパスが残るときは、repo に書かずに例外を投げる。
 function Import-Pair {
     param([Parameter(Mandatory)]$Pair, [Parameter(Mandatory)][string]$RepoFile, [Parameter(Mandatory)][string]$DestFile)
     if ($Pair.Transform) {
-        Write-TextFile $RepoFile (Normalize-DeployToRepo $Pair.Transform (Read-TextFile $DestFile))
+        $text = Normalize-DeployToRepo $Pair.Transform (Read-TextFile $DestFile)
+        if ($Pair.Transform -eq 'GitGpgProgram' -and (Test-GitGpgProgramPathLeft $text)) {
+            throw "op-ssh-sign のパスを $DestFile からベア名へ戻せません。program の行を直してください"
+        }
+        Write-TextFile $RepoFile $text
     } else {
         Copy-Item $DestFile $RepoFile -Force
     }
@@ -195,6 +314,9 @@ function Import-Pair {
 # ペアに Mode = 'Deploy' を付けると repo → 環境の片方向になり、差分があっても
 # 聞かずに repo 側で上書きする。配備先をローカルで編集しない物 (配布するスキル等)
 # 向け。Mode を省略したペアは従来どおり対話で選ぶ。
+#
+# 配置先がリンクを通って repo の中を指すペアは、書き込みが要るときも書かずに警告する
+# (repo の別のファイルを上書きするため。判定は Test-PathLinkedIntoRepo)。
 # ------------------------------------------------------------
 function Invoke-BoochWinSync {
     param(
@@ -215,19 +337,26 @@ function Invoke-BoochWinSync {
             continue
         }
 
-        $destDir = Split-Path -Parent $destFile
-        if ($destDir -and -not (Test-Path $destDir)) {
-            New-Item -ItemType Directory -Force -Path $destDir | Out-Null
-        }
-
-        if (-not (Test-Path $destFile)) {
-            Deploy-Pair $pair $repoFile $destFile
-            Write-Ok "${label}: deployed (new)"
+        $destExists = Test-Path $destFile
+        if ($destExists -and (Test-PairInSync $pair $repoFile $destFile)) {
+            Write-Ok "${label}: up to date"
             continue
         }
 
-        if (Test-PairInSync $pair $repoFile $destFile) {
-            Write-Ok "${label}: up to date"
+        # ここから先は書き込む。ディレクトリの作成も repo の中へ届くので、その前に判定する。
+        if (Test-PathLinkedIntoRepo $destFile $DotfilesDir) {
+            Write-Warn ('{0}: 配置先 {1} がリンクを通って repo の中 ({2}) を指すため、書き込みません' -f
+                $label, $destFile, (Resolve-LinkedPath $destFile))
+            continue
+        }
+
+        if (-not $destExists) {
+            $destDir = Split-Path -Parent $destFile
+            if ($destDir -and -not (Test-Path $destDir)) {
+                New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+            }
+            Deploy-Pair $pair $repoFile $destFile
+            Write-Ok "${label}: deployed (new)"
             continue
         }
 
@@ -272,8 +401,12 @@ function Invoke-BoochWinSync {
                 Write-Ok "${label}: deployed from repo"
             }
             'e' {
-                Import-Pair $pair $repoFile $destFile
-                Write-Ok "${label}: imported to repo"
+                try {
+                    Import-Pair $pair $repoFile $destFile
+                    Write-Ok "${label}: imported to repo"
+                } catch {
+                    Write-Warn "${label}: 取り込みませんでした ($($_.Exception.Message))"
+                }
             }
             default {
                 Write-Info "${label}: skipped"

@@ -18,6 +18,15 @@
   - 大文字小文字だけが違う値（`"WININET"` と `"wininet"`）を変更なしと判定し、書き換えなかった
   - PowerShell 7 で、行末のコメント（`"a": 1, // memo`）がある設定を書き換え、コメントを消していた。
     行頭のコメントと同じく、警告してファイルに触らない
+- `Invoke-BoochWinSync` と `Copy-FilesIfChanged`（`lib/sync.ps1`）: 配置先が symlink や junction を通って repo の中を
+  指していると、repo の別のファイルを上書きしていた。書かずに警告する
+  （[#39](https://github.com/kan/booch-win/issues/39)）。判定は `Test-PathLinkedIntoRepo`、リンクをたどった先は
+  `Resolve-LinkedPath` で得られるので、doctor の表示にも使える。`Copy-FilesIfChanged` は `-DotfilesDir` で repo を
+  受け取り、省略すると配布元を含む git repo を対象にする。`scaffold` の雛形の `Invoke-Sync` にも同じ判定を足した
+- `Transform = 'GitGpgProgram'`（`lib/sync.ps1`）: repo への取り込みで、Windows のユーザー名を含む絶対パスが
+  ベア名に戻らず、repo に入ることがあった（[#39](https://github.com/kan/booch-win/issues/39)）。
+  `program` の行の行末が CRLF、値が引用符付き、行末にコメントがある、のどの場合も戻す。それでも `op-ssh-sign` のパスが残るときは、
+  取り込まずに警告する
 
 ## [0.32.1] - 2026-12-07
 
