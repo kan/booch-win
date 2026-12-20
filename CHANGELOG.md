@@ -6,6 +6,15 @@
 
 ## [Unreleased]
 
+### Fixed
+- `Update-DotfilesWinBin`（`lib/system.ps1`）と `Update-CodexConfig`（`lib/codex.ps1`）: 配置先が symlink や
+  junction を通って repo の中を指していると、repo のファイルを書き換えていた。書かずに警告する
+  （[#44](https://github.com/kan/booch-win/issues/44)）
+  - `Update-DotfilesWinBin` は、`dotfiles-win.root` も repo の中へ書かない
+  - `Update-CodexConfig` は `-DotfilesDir` で repo を受け取る。省略するとエントリの `$Script:DotfilesDir` を使う
+- `Show-DotfilesWinBinStatus`（`lib/system.ps1`）: 配置先が repo の中を指すリンクのとき、`OK` ではなく `LINKED` と
+  表示する（[#44](https://github.com/kan/booch-win/issues/44)）
+
 ## [0.32.2] - 2026-12-20
 
 ### Changed

@@ -513,12 +513,23 @@ function Get-TomlTopLevelKeys {
 # 対称)。ユーザーが足した他キー・[projects] 等のセクションは壊さない。$Keys は
 # [ordered]@{ キー = TOML 表記の値 } (選択は config の $CodexConfigKeys)。
 # 既存のファイルか、渡されたキーと値が TOML として読めなければ、警告して何も書かない。
-# 依存: Read-TextFile / Write-TextFile (lib/sync.ps1)。entry が全 lib をまとめて
-# dot-source するため実行時は常に解決される。
+# config.toml がリンクを通って repo の中を指すときも、書かずに警告する。repo は $DotfilesDir で
+# 渡す。省略するとエントリの $Script:DotfilesDir を使い、それも無ければ判定しない。
+# 依存: Read-TextFile / Write-TextFile / Test-PathLinkedIntoRepo / Resolve-LinkedPath
+# (lib/sync.ps1)。entry が全 lib をまとめて dot-source するため実行時は常に解決される。
 function Update-CodexConfig {
-    param([Parameter(Mandatory)]$Keys)
+    param(
+        [Parameter(Mandatory)]$Keys,
+        [string]$DotfilesDir = $Script:DotfilesDir
+    )
     $configDir  = Join-Path $HOME '.codex'
     $configFile = Join-Path $configDir 'config.toml'
+    # ディレクトリの作成も repo の中へ届くので、その前に判定する。
+    if ($DotfilesDir -and (Test-PathLinkedIntoRepo $configFile $DotfilesDir)) {
+        Write-Warn ('codex config.toml: {0} がリンクを通って repo の中 ({1}) を指すため、書き込みません' -f
+            $configFile, (Resolve-LinkedPath $configFile))
+        return
+    }
     New-Item -ItemType Directory -Force -Path $configDir | Out-Null
 
     $content = if (Test-Path $configFile) { Read-TextFile $configFile } else { '' }

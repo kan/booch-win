@@ -64,7 +64,8 @@ irm https://raw.githubusercontent.com/kan/booch-win/main/win.ps1 | iex
 
 - `common.ps1`: 出力ヘルパーと共通ユーティリティ
 - `sync.ps1`: repo ↔ 配備先の同期エンジン（`Mode = 'Deploy'` を付けたペアは片方向）。配置先が symlink や
-  junction を通って repo の中を指すときは、repo の別のファイルを上書きしないよう、書かずに警告する。doctor で
+  junction を通って repo の中を指すときは、repo の別のファイルを上書きしないよう、書かずに警告する
+  （`Update-DotfilesWinBin` と `Update-CodexConfig` も同じ）。doctor で
   同じ状態を表示するには `Test-PathLinkedIntoRepo -Path <配置先> -RepoDir <repo>` を、行き着く先を出すには
   `Resolve-LinkedPath` を使える。一方向に配る `Copy-FilesIfChanged` は、`-DotfilesDir` を省略すると、配布元を
   含む git repo を対象に判定する
