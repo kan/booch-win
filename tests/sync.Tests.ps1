@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# lib/sync.ps1 の Invoke-BoochWinSync オーケストレーションを検証する (Pester 5)。
+# lib/sync.ps1 の Invoke-BoochWinSync オーケストレーションを検証する (Pester 6)。
 # エンジン関数 (Deploy-Pair/Import-Pair/Test-PairInSync) と Read-Host をモックし、
 # 分岐 (未配備/一致/差分→r/e/s/repo 欠落) の挙動を確認する。
 

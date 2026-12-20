@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# lib/python.ps1 の Python 本体の導入と、従来のインストーラーで入れた Python の撤去を検証する (Pester 5)。
+# lib/python.ps1 の Python 本体の導入と、従来のインストーラーで入れた Python の撤去を検証する (Pester 6)。
 # pymanager、レジストリ、bundle の exe、msiexec は seam をモックし、実際のインストーラーは使わない。
 # 空のインストール先の片付けは TestDrive の実フォルダで確かめる。
 #

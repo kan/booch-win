@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# lib/git.ps1 の Update-BoochWinGitRepo / Invoke-BoochWinGitPullRepos を検証する (Pester 5)。
+# lib/git.ps1 の Update-BoochWinGitRepo / Invoke-BoochWinGitPullRepos を検証する (Pester 6)。
 # 実 git は叩かず、seam (Get-BoochWinGitBranch / Test-BoochWinGitDirty / Get-BoochWinGitHead /
 # Invoke-BoochWinGitFfPull) を Mock して分岐だけを純粋に見る。
 

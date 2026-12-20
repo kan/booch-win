@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# lib/wsl.ps1 を検証する (Pester 5)。wsl.exe を叩かずに、導入判定、版の比較、状態の返り分けを確認する。
+# lib/wsl.ps1 を検証する (Pester 6)。wsl.exe を叩かずに、導入判定、版の比較、状態の返り分けを確認する。
 
 BeforeAll {
     $script:Root = Split-Path $PSScriptRoot -Parent

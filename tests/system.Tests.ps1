@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# lib/system.ps1 のプロセス系譜の列挙を検証する (Pester 5)。Get-CimInstance をモックし、
+# lib/system.ps1 のプロセス系譜の列挙を検証する (Pester 6)。Get-CimInstance をモックし、
 # プロセス一覧を 1 回だけ取ってメモリ上で親をたどることを確認する。
 
 BeforeAll {
@@ -112,16 +112,14 @@ Describe 'Update-DotfilesWinBin / Show-DotfilesWinBinStatus' {
         New-Item -ItemType Directory $script:Bin | Out-Null
         Write-TextFile "$script:Bin\$File" 'OLD'
         $script:LinkFile = "$script:Bin\$File"
-        # -ParameterFilter で絞らないのは、一致しない呼び出しを Pester 6 が本物へ渡さず例外にするため。
-        # 本物を変数から呼ぶのは、名前で呼ぶと Pester 5 ではモックへ戻って再帰するため。
-        $script:RealGetItem = Get-Command Get-Item -CommandType Cmdlet
+        # -ParameterFilter で絞らないのは、一致しない呼び出しを Pester が本物へ渡さず例外にするため。
         Mock Get-Item {
             if ("$LiteralPath" -eq $script:LinkFile) {
                 [pscustomobject]@{ LinkType = 'SymbolicLink'; Target = "$script:DotfilesDir\other\f" }
             } elseif ($LiteralPath) {
-                & $script:RealGetItem -LiteralPath $LiteralPath -Force -ErrorAction SilentlyContinue
+                Microsoft.PowerShell.Management\Get-Item -LiteralPath $LiteralPath -Force -ErrorAction SilentlyContinue
             } else {
-                & $script:RealGetItem -Path $Path -Force -ErrorAction SilentlyContinue
+                Microsoft.PowerShell.Management\Get-Item -Path $Path -Force -ErrorAction SilentlyContinue
             }
         }
         Update-DotfilesWinBin | Should -BeTrue

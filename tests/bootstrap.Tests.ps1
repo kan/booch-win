@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# lib/bootstrap.ps1 のルート解決とロード対象一覧を検証する (Pester 5)。
+# lib/bootstrap.ps1 のルート解決とロード対象一覧を検証する (Pester 6)。
 
 BeforeAll {
     $script:Root = Split-Path $PSScriptRoot -Parent

@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# lib/cleanup.ps1 の Invoke-BoochWinCleanup を検証する (Pester 5)。
+# lib/cleanup.ps1 の Invoke-BoochWinCleanup を検証する (Pester 6)。
 # $env:TEMP を使い捨てディレクトリへ差し替え、light/full と opt-in フラグの分岐を見る。
 
 BeforeAll {

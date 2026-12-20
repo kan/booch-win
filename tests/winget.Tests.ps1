@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# lib/winget.ps1 を検証する (Pester 5)。winget.exe を実際に叩く部分 (Invoke-WingetRead) は
+# lib/winget.ps1 を検証する (Pester 6)。winget.exe を実際に叩く部分 (Invoke-WingetRead) は
 # 副作用の塊なので seam として mock し、その戻り値をどう解釈するか — 終了コードの分類
 # (Test-WingetUpgradeNoop)、3 値の導入判定 (Get-WingetInstallState)、判定不能時の
 # skip (Install-WingetPackages) — を純粋に検証する。

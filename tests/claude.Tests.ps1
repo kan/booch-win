@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# lib/claude.ps1 を検証する (Pester 5)。claude CLI を叩く関数は副作用の塊なので、
+# lib/claude.ps1 を検証する (Pester 6)。claude CLI を叩く関数は副作用の塊なので、
 # 出力パース (Get-ClaudePluginVersion / Get-ClaudeVersion) と、本体導入の報告分岐
 # (Install-ClaudeCode) をスタブで検証する。
 # 版の取り違えは「更新されていないのに updated と報告する」等の誤報につながるため、

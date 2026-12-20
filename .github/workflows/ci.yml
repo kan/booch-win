@@ -42,8 +42,8 @@ jobs:
       - name: Pester
         shell: pwsh
         run: |
-          Install-Module Pester -MinimumVersion 5.5.0 -Force -Scope CurrentUser
-          Import-Module Pester -MinimumVersion 5.5.0
+          Install-Module Pester -MinimumVersion 6.0.0 -Force -Scope CurrentUser
+          Import-Module Pester -MinimumVersion 6.0.0
           $cfg = New-PesterConfiguration
           $cfg.Run.Path = './tests'
           $cfg.Run.Exit = $true

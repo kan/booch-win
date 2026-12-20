@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# lib/codex.ps1 の導入まわりを検証する (Pester 5)。install.ps1 の取得と実行は seam を
+# lib/codex.ps1 の導入まわりを検証する (Pester 6)。install.ps1 の取得と実行は seam を
 # モックし、実際のインストーラーは走らせない。
 #
 # 見たいのは次の 5 点。
@@ -23,7 +23,7 @@ BeforeAll {
     function Get-EffectiveTimeout { param($Sec) $Sec }
 
     # 見える bin dir をテストごとの一時ディレクトリへ向ける (実環境の codex を見ない)。
-    # Pester 5 はファイル直下の BeforeEach を受け付けないので、使う Describe から呼ぶ。
+    # Pester はファイル直下の BeforeEach を受け付けないので、使う Describe から呼ぶ。
     function Enter-TestCodexBinDir {
         $script:PrevInstallDir = $env:CODEX_INSTALL_DIR
         $env:CODEX_INSTALL_DIR = Join-Path $TestDrive ('bin_' + [guid]::NewGuid().ToString('N'))
@@ -643,16 +643,14 @@ Describe 'Update-CodexConfig の配置先がリンクを通って repo の中を
         New-Item -ItemType Directory $script:CodexDir | Out-Null
         $script:LinkFile = "$script:CodexDir\config.toml"
         Write-TextFile $script:LinkFile "a = 1`n"
-        # -ParameterFilter で絞らないのは、一致しない呼び出しを Pester 6 が本物へ渡さず例外にするため。
-        # 本物を変数から呼ぶのは、名前で呼ぶと Pester 5 ではモックへ戻って再帰するため。
-        $script:RealGetItem = Get-Command Get-Item -CommandType Cmdlet
+        # -ParameterFilter で絞らないのは、一致しない呼び出しを Pester が本物へ渡さず例外にするため。
         Mock Get-Item {
             if ("$LiteralPath" -eq $script:LinkFile) {
                 [pscustomobject]@{ LinkType = 'SymbolicLink'; Target = "$script:Repo\codex\config.toml" }
             } elseif ($LiteralPath) {
-                & $script:RealGetItem -LiteralPath $LiteralPath -Force -ErrorAction SilentlyContinue
+                Microsoft.PowerShell.Management\Get-Item -LiteralPath $LiteralPath -Force -ErrorAction SilentlyContinue
             } else {
-                & $script:RealGetItem -Path $Path -Force -ErrorAction SilentlyContinue
+                Microsoft.PowerShell.Management\Get-Item -Path $Path -Force -ErrorAction SilentlyContinue
             }
         }
         Update-CodexConfig -Keys ([ordered]@{ a = '2' }) -DotfilesDir $script:Repo

@@ -60,7 +60,7 @@ booch-win は Windows 向けの再実行可能な開発環境ブートストラ�
 ## 動作確認
 
 ```powershell
-Invoke-Pester -Path ./tests -Output Detailed                 # ユニットテスト（Pester 5）
+Invoke-Pester -Path ./tests -Output Detailed                 # ユニットテスト（Pester 6 以上）
 Invoke-ScriptAnalyzer -Path ./win.ps1 -Settings ./PSScriptAnalyzerSettings.psd1   # 対象ごとに lint
 node scripts/tagpr/verify-subtree.mjs                        # scripts/tagpr/ と tagpr.yml の SHA の一致（HEAD を見るので commit 後に回す）
 ```

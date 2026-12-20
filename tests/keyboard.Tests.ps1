@@ -1,5 +1,5 @@
-#requires -Version 5.1
-# lib/keyboard.ps1 を検証する (Pester 5)。Scancode Map のバイト組み立ては純粋関数なので
+﻿#requires -Version 5.1
+# lib/keyboard.ps1 を検証する (Pester 6)。Scancode Map のバイト組み立ては純粋関数なので
 # 既知の remap → 既知のバイト列で照合する。入力方式まわりは Windows の言語 cmdlet をモックする。
 
 BeforeAll {
