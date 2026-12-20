@@ -36,6 +36,40 @@ Describe 'Transform エンジン (GitGpgProgram)' {
         $content = "`tprogram = op-ssh-sign.exe`n"
         (Expand-RepoToDeploy 'GitGpgProgram' $content) | Should -Match 'program = C:\\\\Users\\\\me\\\\op-ssh-sign\.exe'
     }
+    It '<Name>の program 行も、ベア名へ戻して展開すると元の行になる' -ForEach @(
+        @{ Name = '行末が CRLF';            Env = "`tprogram = {0}`r`n`tformat = ssh`r`n" }
+        @{ Name = '値が引用符付き';         Env = "`tprogram = `"{0}`"`n`tformat = ssh`n" }
+        @{ Name = '行末にコメントがある';   Env = "`tprogram = {0} ; note`n`tformat = ssh`n" }
+        @{ Name = '引用符とコメントと CRLF'; Env = "`tprogram = `"{0}`" # note`r`n" }
+        @{ Name = '改行の無い最終行';       Env = "`tprogram = {0}" }
+    ) {
+        Mock Get-OpSshSignPath { 'C:\Users\me\op-ssh-sign.exe' }
+        $content = $Env.Replace('{0}', 'C:\\Users\\me\\op-ssh-sign.exe')
+        $repo = Normalize-DeployToRepo 'GitGpgProgram' $content
+        $repo | Should -BeExactly $Env.Replace('{0}', 'op-ssh-sign.exe')
+        Expand-RepoToDeploy 'GitGpgProgram' $repo | Should -BeExactly $content
+    }
+    It 'コメントにだけ op-ssh-sign.exe がある program 行は、値を変えない' {
+        $content = "`tprogram = gpg.exe ; was op-ssh-sign.exe`n"
+        Set-GitGpgProgram $content 'X' | Should -BeExactly $content
+    }
+    It 'Import-Pair は、正規化してもパスが残るなら投げて repo を変えない: <Line>' -ForEach @(
+        @{ Line = '[gpg "ssh"] program = C:\\Users\\me\\op-ssh-sign.exe' }
+        @{ Line = 'program = C:\\Users\\me\\op-ssh-sign' }
+        @{ Line = 'program = op-ssh-sign.exe ; C:\Users\me\op-ssh-sign.exe' }
+    ) {
+        $repo = Join-Path $TestDrive 'imp-repo'; $dest = Join-Path $TestDrive 'imp-env'
+        Write-TextFile $repo 'keep'; Write-TextFile $dest "$Line`n"
+        { Import-Pair @{ Transform = 'GitGpgProgram' } $repo $dest } | Should -Throw '*op-ssh-sign*'
+        Read-TextFile $repo | Should -BeExactly 'keep'
+    }
+    It 'Import-Pair は、op-ssh-sign 以外の絶対パスとコメント行を理由に止めない' {
+        $repo = Join-Path $TestDrive 'ok-repo'; $dest = Join-Path $TestDrive 'ok-env'
+        $rest = "# C:\x\op-ssh-sign.exe`n`tsshCommand = C:/Windows/System32/OpenSSH/ssh.exe`n"
+        Write-TextFile $dest ($rest + "`tprogram = C:\\x\\op-ssh-sign.exe`n")
+        Import-Pair @{ Transform = 'GitGpgProgram' } $repo $dest
+        Read-TextFile $repo | Should -BeExactly ($rest + "`tprogram = op-ssh-sign.exe`n")
+    }
     It '未知の Transform は内容を変えない' {
         (Expand-RepoToDeploy 'Nope' 'abc')   | Should -Be 'abc'
         (Normalize-DeployToRepo 'Nope' 'abc') | Should -Be 'abc'
@@ -119,6 +153,124 @@ Describe 'Invoke-BoochWinSync' {
         Invoke-BoochWinSync -Pairs @($pair) -DotfilesDir $script:Dot
         Should -Invoke Deploy-Pair -Times 0
         Should -Invoke Import-Pair -Times 0
+    }
+
+    It '差分 + [e] で取り込みが例外になったら、警告して次のペアへ進む' {
+        $dest = Join-Path $TestDrive ('x_' + [guid]::NewGuid().ToString('N') + '.txt')
+        Set-Content -LiteralPath $dest -Value 'env' -Encoding UTF8
+        $pair = New-Pair -Dot $script:Dot -Repo 'f.txt' -Dest $dest
+        Mock Test-PairInSync { $false }
+        Mock Read-Host { 'e' }
+        Mock Import-Pair { throw 'だめ' }
+        Invoke-BoochWinSync -Pairs @($pair, $pair) -DotfilesDir $script:Dot
+        Should -Invoke Import-Pair -Times 2 -Exactly
+        Should -Invoke Write-Warn -Times 2 -Exactly -ParameterFilter { $Msg -like '*だめ*' }
+        Should -Invoke Write-Ok -Times 0
+    }
+}
+
+# エンジンをモックせず、実際の junction で repo のファイルが変わらないことを確かめる
+# (symlink の作成は権限が要るので、権限の要らない junction を使う)。
+Describe '配置先がリンクを通って repo の中を指すとき' {
+    BeforeEach {
+        $script:Base = Join-Path $TestDrive ('l_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        $script:Repo = Join-Path $script:Base 'repo'
+        $script:Home2 = Join-Path $script:Base 'home'
+        New-Item -ItemType Directory -Force "$script:Repo\skills", "$script:Repo\skills-ai", "$script:Repo\.git" | Out-Null
+        Write-TextFile "$script:Repo\skills\x.md" 'COMMON'
+        Write-TextFile "$script:Repo\skills-ai\x.md" 'AI'
+        New-Item -ItemType Junction -Path $script:Home2 -Value "$script:Repo\skills" | Out-Null
+        Mock Write-Host {}; Mock Write-Ok {}; Mock Write-Warn {}
+    }
+    AfterEach {
+        # junction は中身をたどらずに、リンクだけを消す。
+        Get-ChildItem $script:Base -Force | Where-Object LinkType | ForEach-Object { $_.Delete() }
+    }
+
+    It "Invoke-BoochWinSync は Mode = 'Deploy' でも書かずに警告する" {
+        Invoke-BoochWinSync -DotfilesDir $script:Repo -Pairs @(
+            @{ Repo = 'skills-ai/x.md'; Dest = "$script:Home2\x.md"; Mode = 'Deploy' })
+        Read-TextFile "$script:Repo\skills\x.md" | Should -BeExactly 'COMMON'
+        Should -Invoke Write-Warn -Times 1 -Exactly
+        Should -Invoke Write-Ok -Times 0
+    }
+
+    It 'Invoke-BoochWinSync は repo の中に新しいファイルもディレクトリも作らない' {
+        Invoke-BoochWinSync -DotfilesDir $script:Repo -Pairs @(
+            @{ Repo = 'skills-ai/x.md'; Dest = "$script:Home2\new\y.md"; Mode = 'Deploy' })
+        Test-Path "$script:Repo\skills\new" | Should -BeFalse
+        Should -Invoke Write-Warn -Times 1 -Exactly
+    }
+
+    It '配置先が repo の同じファイルに行き着き、内容が一致していれば警告しない' {
+        Invoke-BoochWinSync -DotfilesDir $script:Repo -Pairs @(@{ Repo = 'skills/x.md'; Dest = "$script:Home2\x.md" })
+        Should -Invoke Write-Ok -Times 1 -Exactly
+        Should -Invoke Write-Warn -Times 0
+    }
+
+    It 'Copy-FilesIfChanged は、$SrcDir を含む repo を見つけて書かずに警告する' {
+        @(Copy-FilesIfChanged "$script:Repo\skills-ai" $script:Home2).Count | Should -Be 0
+        Read-TextFile "$script:Repo\skills\x.md" | Should -BeExactly 'COMMON'
+        Should -Invoke Write-Warn -Times 1 -Exactly
+    }
+
+    It 'Copy-FilesIfChanged は repo の中にディレクトリを作らない (-DotfilesDir を明示)' {
+        Remove-Item "$script:Repo\.git"
+        @(Copy-FilesIfChanged "$script:Repo\skills-ai" "$script:Home2\new" -DotfilesDir $script:Repo).Count | Should -Be 0
+        Test-Path "$script:Repo\skills\new" | Should -BeFalse
+        Should -Invoke Write-Warn -Times 1 -Exactly
+    }
+
+    It 'Test-PathLinkedIntoRepo: <Name> → <Expected>' -ForEach @(
+        @{ Name = 'リンク経由';                         Path = 'home\x.md';       Expected = $true }
+        @{ Name = 'リンク経由で、まだ無いファイル';     Path = 'home\a\b.md';     Expected = $true }
+        @{ Name = 'リンクを 2 段たどる';                Path = 'home2\x.md';      Expected = $true }
+        @{ Name = '行き先が無いリンク';                 Path = 'gone\x.md';       Expected = $true }
+        @{ Name = 'repo の外';                          Path = 'other\x.md';      Expected = $false }
+        @{ Name = 'repo の外を指すリンク';              Path = 'out\x.md';        Expected = $false }
+        @{ Name = '名前の先頭が repo と同じ別の場所';   Path = 'repo-x\x.md';     Expected = $false }
+        @{ Name = 'repo の中を直接指定';                Path = 'repo\skills\x.md'; Expected = $false }
+        @{ Name = 'repo の中のリンクで repo の別の場所'; Path = 'repo\in\x.md';   Expected = $true }
+        @{ Name = 'repo へのリンク経由で直接指定';      Path = 'alias\skills\x.md'; Expected = $false; RepoLink = 'alias' }
+    ) {
+        $b = $script:Base
+        New-Item -ItemType Directory -Force "$b\other" | Out-Null
+        New-Item -ItemType Junction -Path "$b\home2" -Value $script:Home2 | Out-Null
+        New-Item -ItemType Junction -Path "$b\out" -Value "$b\other" | Out-Null
+        New-Item -ItemType Junction -Path "$b\alias" -Value $script:Repo | Out-Null
+        New-Item -ItemType Junction -Path "$b\repo\in" -Value "$b\repo\skills" | Out-Null
+        New-Item -ItemType Directory "$b\repo\tmp" | Out-Null
+        New-Item -ItemType Junction -Path "$b\gone" -Value "$b\repo\tmp" | Out-Null
+        Remove-Item "$b\repo\tmp"
+        $repoArg = if ($RepoLink) { Join-Path $b $RepoLink } else { $script:Repo }
+        try {
+            Test-PathLinkedIntoRepo (Join-Path $b $Path) $repoArg | Should -Be $Expected
+        } finally {
+            (Get-Item "$b\repo\in").Delete()
+        }
+    }
+
+    It 'Resolve-LinkedPath は UNC へのリンクをたどる: <Target>' -ForEach @(
+        @{ Target = '\\srv\share\dot' }
+        @{ Target = 'UNC\srv\share\dot' }
+        @{ Target = '\??\UNC\srv\share\dot' }
+        @{ Target = '\\?\UNC\srv\share\dot' }
+    ) {
+        # 実物の symlink は作成に権限が要るので、Get-Item の戻り値だけを差し替える。
+        $script:UncTarget = $Target
+        Mock Get-Item { $null }
+        Mock Get-Item { [pscustomobject]@{ LinkType = 'SymbolicLink'; Target = @($script:UncTarget) } } -ParameterFilter {
+            "$LiteralPath" -eq 'C:\lnk' }
+        Resolve-LinkedPath 'C:\lnk\x.md' | Should -BeExactly '\\srv\share\dot\x.md'
+    }
+
+    It 'Resolve-LinkedPath は循環したリンクでも戻ってくる' {
+        $a = Join-Path $script:Base 'loopA'; $b = Join-Path $script:Base 'loopB'
+        New-Item -ItemType Directory $b | Out-Null
+        New-Item -ItemType Junction -Path $a -Value $b | Out-Null
+        Remove-Item $b
+        cmd /c mklink /J $b $a | Out-Null
+        Resolve-LinkedPath "$a\x" | Should -Not -BeNullOrEmpty
     }
 }
 

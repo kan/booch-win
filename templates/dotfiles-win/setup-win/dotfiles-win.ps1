@@ -146,13 +146,18 @@ function Invoke-Sync {
         $destFile = $pair.Dest
         $label    = Get-SyncPairLabel $pair
         if (-not (Test-Path $repoFile)) { Write-Fail "${label}: repo file not found"; continue }
-        $destDir = Split-Path -Parent $destFile
-        if ($destDir -and -not (Test-Path $destDir)) {
-            New-Item -ItemType Directory -Force -Path $destDir | Out-Null
-        }
         if ((Test-Path $destFile) -and (Test-PairInSync $pair $repoFile $destFile)) {
             Write-Ok "${label}: up to date"
             continue
+        }
+        # リンクを通って repo の中を指す配置先へ書くと、repo の別のファイルを上書きする。
+        if (Test-PathLinkedIntoRepo $destFile $Script:DotfilesDir) {
+            Write-Warn "${label}: 配置先 $destFile がリンクを通って repo の中を指すため、書き込みません"
+            continue
+        }
+        $destDir = Split-Path -Parent $destFile
+        if ($destDir -and -not (Test-Path $destDir)) {
+            New-Item -ItemType Directory -Force -Path $destDir | Out-Null
         }
         Deploy-Pair $pair $repoFile $destFile
         Write-Ok "${label}: deployed"

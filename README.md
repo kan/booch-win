@@ -63,7 +63,11 @@ irm https://raw.githubusercontent.com/kan/booch-win/main/win.ps1 | iex
 `lib/*.ps1` は dotfiles-win から dot-source される汎用処理です。
 
 - `common.ps1`: 出力ヘルパーと共通ユーティリティ
-- `sync.ps1`: repo ↔ 配備先の同期エンジン（`Mode = 'Deploy'` を付けたペアは片方向）
+- `sync.ps1`: repo ↔ 配備先の同期エンジン（`Mode = 'Deploy'` を付けたペアは片方向）。配置先が symlink や
+  junction を通って repo の中を指すときは、repo の別のファイルを上書きしないよう、書かずに警告する。doctor で
+  同じ状態を表示するには `Test-PathLinkedIntoRepo -Path <配置先> -RepoDir <repo>` を、行き着く先を出すには
+  `Resolve-LinkedPath` を使える。一方向に配る `Copy-FilesIfChanged` は、`-DotfilesDir` を省略すると、配布元を
+  含む git repo を対象に判定する
 - `cleanup.ps1`: 一時ファイル / ツールキャッシュ / WSL と Tauri の掃除、WSL vhdx の compact、
   放置された git worktree の prune
 - `git.ps1`: 複数 git repo の一括 ff-only pull（許可ブランチ外の repo と dirty な repo は触らない）
