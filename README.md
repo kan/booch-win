@@ -213,11 +213,12 @@ help がそのまま API doc になるよう、`lib/*.ps1` を足したり変え
 
 ## 開発・テスト
 
-- Tier1（自動、CI）: `tests/*.Tests.ps1`（Pester 5。winget / gh / git などをモックしてロジックを検証）と
+- Tier1（自動、CI）: `tests/*.Tests.ps1`（Pester 6 以上。winget / gh / git などをモックしてロジックを検証）と
   PSScriptAnalyzer、構文 parse を GitHub Actions（`windows-latest`）で実行する。同じ CI で、
   `scripts/tagpr/` が `tagpr.yml` の呼ぶ commit と一致するかも確かめる。ローカルでは次のとおり:
 
   ```powershell
+  Import-Module Pester -MinimumVersion 6.0.0   # 無ければ Install-Module Pester -MinimumVersion 6.0.0 -Scope CurrentUser
   Invoke-Pester -Path ./tests
   $paths = @('./win.ps1') + @(Get-ChildItem ./lib, ./bin -Filter '*.ps1' | ForEach-Object FullName); foreach ($path in $paths) { Invoke-ScriptAnalyzer -Path $path -Settings ./PSScriptAnalyzerSettings.psd1 }
   node scripts/tagpr/verify-subtree.mjs   # scripts/tagpr/ と tagpr.yml の SHA の一致（HEAD を見るので commit 後に回す）

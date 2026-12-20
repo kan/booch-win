@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# lib/browser.ps1 を検証する (Pester 5)。COM とレジストリには触れず、seam と New-Object をモックする。
+# lib/browser.ps1 を検証する (Pester 6)。COM とレジストリには触れず、seam と New-Object をモックする。
 #
 # 見たいのは次の 3 点。
 # - on-demand API の状態の進み方 (更新なし / 更新あり → 導入完了 / エラー / 待ちきれない) を取り違えないこと

@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# lib/autoremove.ps1 を検証する (Pester 5)。claude 出力の解釈と plan 算出・安全弁・
+# lib/autoremove.ps1 を検証する (Pester 6)。claude 出力の解釈と plan 算出・安全弁・
 # オーケストレーションの分岐を、外部 exe を叩かずにシーム関数の Mock と TestDrive で見る。
 
 BeforeAll {

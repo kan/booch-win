@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# lib/ghext.ps1 を検証する (Pester 5)。gh 本体は叩かず、一覧と認証の判定を Mock で差し替え、
+# lib/ghext.ps1 を検証する (Pester 6)。gh 本体は叩かず、一覧と認証の判定を Mock で差し替え、
 # install は関数でシャドウして渡された引数だけを記録する (コマンド解決は Function > Native)。
 #
 # 見たいのは次の 3 点。

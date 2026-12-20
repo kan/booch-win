@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# lib/scaffold.ps1 の雛形生成を検証する (Pester 5)。
+# lib/scaffold.ps1 の雛形生成を検証する (Pester 6)。
 
 BeforeAll {
     $script:Root = Split-Path $PSScriptRoot -Parent

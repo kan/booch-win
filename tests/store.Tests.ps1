@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# lib/store.ps1 を検証する (Pester 5)。レジストリには触れず、読み書きの cmdlet をモックする。
+# lib/store.ps1 を検証する (Pester 6)。レジストリには触れず、読み書きの cmdlet をモックする。
 
 BeforeAll {
     $script:Root = Split-Path $PSScriptRoot -Parent

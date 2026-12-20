@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# lib/go.ps1 の Go 本体の導入を検証する (Pester 5)。配布一覧の取得、zip の取得、msiexec の
+# lib/go.ps1 の Go 本体の導入を検証する (Pester 6)。配布一覧の取得、zip の取得、msiexec の
 # 実行は seam をモックし、実際のネットワークとインストーラーは使わない。展開先の差し替えは
 # TestDrive の実ファイルで確かめる。
 #

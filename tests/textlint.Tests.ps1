@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# lib/textlint.ps1 を検証する (Pester 5)。npm 本体は叩かず、関数でシャドウして
+# lib/textlint.ps1 を検証する (Pester 6)。npm 本体は叩かず、関数でシャドウして
 # 渡された引数だけを記録する (PowerShell のコマンド解決は Function > Native)。
 #
 # 見たいのは「版をどこまで追従させるか」の分岐だけ。src に package-lock.json が

@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# lib/apidoc.ps1 の抽出ロジックを検証する (Pester 5)。
+# lib/apidoc.ps1 の抽出ロジックを検証する (Pester 6)。
 # 表示関数 (Show-*) ではなく、ソースからヘッダ・要約・関数シグネチャを取り出す
 # データ関数を対象にする。
 

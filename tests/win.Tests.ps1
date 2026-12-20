@@ -1,5 +1,5 @@
 ﻿#requires -Version 5.1
-# booch-win/win.ps1 のロジックを実システムに触れずに検証する（Pester 5）。
+# booch-win/win.ps1 のロジックを実システムに触れずに検証する（Pester 6）。
 # 外部コマンド（winget / gh / git）と Test-Command の継ぎ目をモックする。
 
 BeforeAll {
@@ -17,8 +17,10 @@ BeforeAll {
     }
 
     # main を実行せず関数定義だけ読み込む（win.ps1 は param を持たず env で制御する）。
+    # ファイルを直接読み込まず、`irm | iex` と同じく文字列から評価する。win.ps1 は BOM 無しなので、
+    # 直接読み込むと PS5.1 が日本語を読み違えて構文エラーになる。
     $env:BOOCH_WIN_NORUN = '1'
-    . $script:WinPs1
+    . ([scriptblock]::Create([IO.File]::ReadAllText($script:WinPs1)))
 }
 
 AfterAll {
