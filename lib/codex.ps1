@@ -353,88 +353,166 @@ function Sync-CodexDaemon {
     }
 }
 
+# TOML のキーの表記をそろえる。引用符が要らない部分は外し、要る部分は "..." にする
+# ("a" と 'a' と a はどれも a になる)。"a.b" は 1 つのキーで、a.b (a の下の b) とは別物なので、
+# 引用符を残す。キーとして読めない文字列なら '' を返す。
+function ConvertTo-TomlCanonicalKey {
+    param([Parameter(Mandatory)][string]$Key)
+    $segment = '"(?:\\.|[^"\\\n])*"|''[^''\n]*''|[A-Za-z0-9_-]+'
+    if ($Key -notmatch "^(?:$segment)(?:[ \t]*\.[ \t]*(?:$segment))*\z") { return '' }
+    # ConvertFrom-Json で戻さないのは、PS7 が日付に見える文字列を DateTime に変えるため。
+    $decode = {
+        param($m)
+        $e = $m.Groups[1].Value
+        switch -CaseSensitive ($e[0]) {
+            'b' { return "`b" }
+            't' { return "`t" }
+            'n' { return "`n" }
+            'f' { return "`f" }
+            'r' { return "`r" }
+            '"' { return '"' }
+            '\' { return '\' }
+        }
+        if ($e.Length -eq 1) { return $m.Value }   # 知らないエスケープは残す
+        try { return [char]::ConvertFromUtf32([Convert]::ToInt32($e.Substring(1), 16)) } catch { return $m.Value }
+    }
+    $names = foreach ($m in [regex]::Matches($Key, $segment)) {
+        $name = $m.Value
+        if ($name[0] -eq "'") {
+            $name = $name.Substring(1, $name.Length - 2)
+        } elseif ($name[0] -eq '"') {
+            $name = [regex]::Replace($name.Substring(1, $name.Length - 2),
+                '\\(u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)', $decode)
+        }
+        if ($name -cmatch '^[A-Za-z0-9_-]+$') { $name; continue }
+        $escaped = $name -replace '\\', '\\' -replace '"', '\"'
+        '"' + [regex]::Replace($escaped, '[\x00-\x1f\x7f]', { param($c) '\u{0:x4}' -f [int][char]$c.Value }) + '"'
+    }
+    return ($names -join '.')
+}
+
+# TOML の値が終わる行の末尾の位置 (改行の手前) を返す。$Start は値の先頭。括弧と複数行の
+# 文字列が閉じるまでを 1 つの値とみなす。閉じないまま終わるときや、括弧が余るときは -1。
+function Get-TomlValueEnd {
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text, [int]$Start = 0)
+    # 1 行の文字列は、引用符が 3 つ並ぶ位置では一致させない。閉じていない """ を、空の文字列と
+    # 別の文字列の並びと読み違えるため。複数行の文字列の閉じる側が 3〜5 個なのは、末尾の
+    # 引用符 2 個までを中身に含められるため。
+    $token = [regex]('\G(?:(?<skip>"""(?>(?:\\[\s\S]|(?!""")[^\\])*)"{3,5}|''''''[\s\S]*?''{3,5}' +
+        '|(?!""")"(?>(?:\\[^\n]|[^"\\\n])*)"|(?!'''''')''[^''\n]*''|\#[^\n]*|[^"''\#\[\]{}\n]+)' +
+        '|(?<open>[\[{])|(?<close>[\]}])|(?<eol>\n))')
+    $depth = 0
+    $pos = $Start
+    while ($pos -lt $Text.Length) {
+        $m = $token.Match($Text, $pos)
+        if (-not $m.Success) { return -1 }   # 閉じない引用符
+        if ($m.Groups['open'].Success) { $depth++ }
+        if ($m.Groups['close'].Success) { $depth--; if ($depth -lt 0) { return -1 } }
+        if ($m.Groups['eol'].Success -and $depth -eq 0) { return $pos }
+        $pos += $m.Length
+    }
+    if ($depth -ne 0) { return -1 }
+    return $pos
+}
+
+# TOML テキスト (改行は LF) のトップレベルのキーを走査する。読み取りと書き込みで「どこまでが
+# 1 つの値か」の判断がずれないよう、両方がこれを使う。返すのは次の 3 つ。
+#   Entries      : Key (そろえた表記) / Start (行頭) / ValueStart / End (値の最後の行の末尾)
+#   SectionStart : 最初のセクションヘッダの行頭。無ければ -1
+#   Broken       : 読めない箇所の説明。無ければ ''。見つけた時点で走査を止める (読めない行を
+#                  飛ばすと、その行から始まる複数行の値の中をキーと取り違えるため)
+function Get-TomlTopLevelLayout {
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+    $segment = '(?:"(?:\\.|[^"\\\n])*"|''[^''\n]*''|[A-Za-z0-9_-]+)'
+    $keyPat = [regex]"\G[ \t]*(?<key>$segment(?:[ \t]*\.[ \t]*$segment)*)[ \t]*=[ \t]*"
+    $sectionPat = [regex]'\G\s*\['
+    $layout = @{ Entries = @(); SectionStart = -1; Broken = '' }
+    $pos = 0
+    while ($pos -lt $Text.Length) {
+        $eol = $Text.IndexOf("`n", $pos)
+        if ($eol -lt 0) { $eol = $Text.Length }
+        $line = $Text.Substring($pos, $eol - $pos)
+        if ($sectionPat.Match($line).Success) {
+            $layout.SectionStart = $pos
+            break
+        }
+        $m = $keyPat.Match($Text, $pos)
+        if ($m.Success) {
+            $key = ConvertTo-TomlCanonicalKey $m.Groups['key'].Value
+            $valueStart = $pos + $m.Length
+            $eol = Get-TomlValueEnd $Text $valueStart
+            if ($eol -lt 0) { $layout.Broken = "$key の値が閉じていません"; break }
+            $layout.Entries += @{ Key = $key; Start = $pos; ValueStart = $valueStart; End = $eol }
+        } elseif ($line -notmatch '^\s*(#|$)') {
+            $layout.Broken = "読めない行があります: $($line.Trim())"
+            break
+        }
+        $pos = $eol + 1
+    }
+    return $layout
+}
+
 # TOML テキストの「トップレベル」キーを冪等に設定して返す (Linux booch_set_toml_key の
 # Windows 版)。キーを最初のセクションヘッダ ([projects...] 等) より後に置くとその
 # セクションのキーになってしまうため、置換・挿入ともに先頭〜最初のセクションの範囲に
-# 限定する。$RawValue は TOML 表記そのまま (例: '"gpt-5.4"')。CRLF は LF へ正規化する
-# (TOML として等価。混在改行を作らないため)。
-# 複数行値 (配列等) の継続行は、クォート文字列とコメントを除いた括弧の増減で近似追跡し、
-# セクションヘッダにもキー行にも見なさない — `notify = [` の次行が `[` で始まっても
-# 配列の途中へキーを挿入して TOML を壊さないため (完全な TOML パーサではない。文字列中の
-# エスケープ引用符のような極端なケースまでは追わない)。キー一致は -cmatch (TOML の
-# キーは大文字小文字を区別するため。-match だと別キー 'Model' を書き換えてしまう)。
+# 限定する。$RawValue は TOML 表記そのまま (例: '"gpt-5.4"'。複数行も可)。CRLF は LF へ
+# 正規化する (TOML として等価。混在改行を作らないため)。
+# 既存の値が複数行なら、その全部の行を差し替える。キーは引用符の有無を無視し、大文字小文字は
+# 区別して比べる (TOML のキーは区別するため。無視すると別キー 'Model' を書き換えてしまう)。
+# $Content のトップレベル、$Key、$RawValue のどれかが TOML として読めなければ例外を投げる —
+# どこまでが値か分からないまま書くと壊れた範囲を広げ、読めないキーは実行のたびに増えるため。
 function Set-TomlTopLevelKey {
     param(
         [Parameter(Mandatory)][AllowEmptyString()][string]$Content,
         [Parameter(Mandatory)][string]$Key,
         [Parameter(Mandatory)][string]$RawValue
     )
+    $canonical = ConvertTo-TomlCanonicalKey $Key
+    if (-not $canonical) { throw "TOML のキーとして読めません: $Key" }
+    $value = ($RawValue -replace "`r`n", "`n").TrimEnd("`n")
+    # 値の後ろに別の行が続くものも受け付けない (2 回目の設定で、その行が重複する)。
+    if ((Get-TomlValueEnd $value) -ne $value.Length) { throw "TOML の値として読めません: $Key = $RawValue" }
+    $newLine = "$Key = $value"
+
     $body = ($Content -replace "`r`n", "`n").TrimEnd("`n")
-    if ($body -eq '') { return "$Key = $RawValue`n" }
-    $lines = $body -split "`n"
+    if ($body -eq '') { return "$newLine`n" }
+    $layout = Get-TomlTopLevelLayout $body
+    if ($layout.Broken) { throw "TOML として読めません。$($layout.Broken)" }
 
-    # 行 i の開始時点の括弧深さ (0 = トップレベル文脈、>0 = 複数行値の継続中)。
-    $depths = New-Object int[] $lines.Count
-    $d = 0
-    for ($i = 0; $i -lt $lines.Count; $i++) {
-        $depths[$i] = $d
-        $stripped = $lines[$i] -replace "'[^']*'", '' -replace '"(\\.|[^"\\])*"', ''
-        $stripped = ($stripped -split '#', 2)[0]
-        $d += ([regex]::Matches($stripped, '[\[{]')).Count - ([regex]::Matches($stripped, '[\]}]')).Count
-        if ($d -lt 0) { $d = 0 }
-    }
-
-    $sectionIdx = -1
-    for ($i = 0; $i -lt $lines.Count; $i++) {
-        if ($depths[$i] -eq 0 -and $lines[$i] -match '^\s*\[') { $sectionIdx = $i; break }
-    }
-    $limit = if ($sectionIdx -ge 0) { $sectionIdx } else { $lines.Count }
-
-    $keyPat = '^[ \t]*' + [regex]::Escape($Key) + '[ \t]*='
-    for ($i = 0; $i -lt $limit; $i++) {
-        if ($depths[$i] -eq 0 -and $lines[$i] -cmatch $keyPat) {
-            $lines[$i] = "$Key = $RawValue"
-            return (($lines -join "`n") + "`n")
+    foreach ($e in $layout.Entries) {
+        if ($e.Key -ceq $canonical) {
+            return $body.Substring(0, $e.Start) + $newLine + $body.Substring($e.End) + "`n"
         }
     }
-
     # 未存在: トップレベル末尾 (= 最初のセクションの直前、セクションが無ければ末尾) に挿入。
-    # 注意: if 式から返る 1 要素配列は unwrap されて文字列になり、+ が文字列連結に化けて
-    # 改行が消えるため、加算の左辺を @() で確実に配列へ戻す。
-    $newLine = "$Key = $RawValue"
-    if ($sectionIdx -ge 0) {
-        $head = if ($sectionIdx -gt 0) { $lines[0..($sectionIdx - 1)] } else { @() }
-        $tail = $lines[$sectionIdx..($lines.Count - 1)]
-        $lines = @($head) + @($newLine) + @($tail)
-    } else {
-        $lines = @($lines) + @($newLine)
-    }
-    return (($lines -join "`n") + "`n")
+    if ($layout.SectionStart -ge 0) { return $body.Insert($layout.SectionStart, "$newLine`n") + "`n" }
+    return "$body`n$newLine`n"
 }
 
 # TOML ファイルのトップレベル `key = value` だけを順序付きで読み取る。
 # コメント行・空行を飛ばし、最初のセクションヘッダ (`[section]`) に達したら打ち切る。
-# 値は TOML 表記のまま保持するため、そのまま Set-TomlTopLevelKey / Update-CodexConfig
-# の入力へ再利用できる。用途は dotfiles 側の codex/config.toml を SSOT として読むなど。
+# 値は TOML 表記のまま (複数行の値は改行も、行末のコメントも含めて) 保持するため、そのまま
+# Set-TomlTopLevelKey / Update-CodexConfig の入力へ再利用できる。キーは、要らない引用符を
+# 外して返す。閉じていない値や読めない行があれば警告し、その手前までを返す。
+# 用途は dotfiles 側の codex/config.toml を SSOT として読むなど。
 function Get-TomlTopLevelKeys {
     param([Parameter(Mandatory)][string]$Path)
     $keys = [ordered]@{}
     if (-not (Test-Path $Path)) { return $keys }
 
-    $content = Read-TextFile $Path
-    $lines = ($content -replace "`r`n", "`n") -split "`n"
-    foreach ($line in $lines) {
-        if ($line -match '^\s*\[') { break }
-        if ($line -match '^\s*($|#)') { continue }
-        if ($line -cmatch '^[ \t]*([A-Za-z0-9_.-]+)[ \t]*=[ \t]*(.*)$') {
-            $keys[$Matches[1]] = $Matches[2]
-        }
+    $text = (Read-TextFile $Path) -replace "`r`n", "`n"
+    $layout = Get-TomlTopLevelLayout $text
+    foreach ($e in $layout.Entries) {
+        $keys[$e.Key] = $text.Substring($e.ValueStart, $e.End - $e.ValueStart)
     }
+    if ($layout.Broken) { Write-Warn "${Path}: $($layout.Broken) (ここから後ろは読みません)" }
     return $keys
 }
+
 # ~/.codex/config.toml をキー単位で冪等更新する (Linux booch_finalize_codex_config と
 # 対称)。ユーザーが足した他キー・[projects] 等のセクションは壊さない。$Keys は
 # [ordered]@{ キー = TOML 表記の値 } (選択は config の $CodexConfigKeys)。
+# 既存のファイルか、渡されたキーと値が TOML として読めなければ、警告して何も書かない。
 # 依存: Read-TextFile / Write-TextFile (lib/sync.ps1)。entry が全 lib をまとめて
 # dot-source するため実行時は常に解決される。
 function Update-CodexConfig {
@@ -445,8 +523,13 @@ function Update-CodexConfig {
 
     $content = if (Test-Path $configFile) { Read-TextFile $configFile } else { '' }
     $new = $content
-    foreach ($k in $Keys.Keys) {
-        $new = Set-TomlTopLevelKey -Content $new -Key $k -RawValue $Keys[$k]
+    try {
+        foreach ($k in $Keys.Keys) {
+            $new = Set-TomlTopLevelKey -Content $new -Key $k -RawValue $Keys[$k]
+        }
+    } catch {
+        Write-Warn "codex config.toml: 更新しません ($($_.Exception.Message))"
+        return
     }
     if ($new -cne $content) {
         Write-TextFile $configFile $new

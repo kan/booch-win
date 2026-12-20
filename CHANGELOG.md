@@ -27,6 +27,12 @@
   ベア名に戻らず、repo に入ることがあった（[#39](https://github.com/kan/booch-win/issues/39)）。
   `program` の行の行末が CRLF、値が引用符付き、行末にコメントがある、のどの場合も戻す。それでも `op-ssh-sign` のパスが残るときは、
   取り込まずに警告する
+- `Get-TomlTopLevelKeys` / `Set-TomlTopLevelKey`（`lib/codex.ps1`）: 複数行の値や引用符付きのキーがある TOML を
+  壊していた（[#40](https://github.com/kan/booch-win/issues/40)）
+  - 複数行の配列と文字列を、1 つの値として読み、まとめて差し替える。これまでは先頭の行だけを扱っていた
+  - 引用符付きのキー（`"a" = 1`）を `a` と同じキーとみなす。これまでは `a` を足してキーを重複させていた
+  - 閉じていない値や読めない行がトップレベルにある TOML には書き込まない。`Set-TomlTopLevelKey` は例外を投げ、`Update-CodexConfig` は
+    警告してファイルに触らない。`Get-TomlTopLevelKeys` は警告し、その手前のキーまでを返す
 
 ## [0.32.1] - 2026-12-07
 

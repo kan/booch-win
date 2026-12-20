@@ -483,3 +483,119 @@ Describe 'Sync-CodexDaemon' {
         Should -Invoke Write-Fail -Times 1 -Exactly
     }
 }
+
+# 読み取りと書き込みは同じ走査 (Get-TomlTopLevelLayout) を使う。値の範囲を取り違えると、
+# 利用者の config.toml が TOML として読めなくなるので、出力の文字列全体を比べる。
+Describe 'TOML のトップレベルキー' {
+    BeforeAll {
+        . (Join-Path $script:Root 'lib\sync.ps1')   # Read-TextFile / Write-TextFile
+        function Read-TestToml([string]$Text) {
+            $p = Join-Path $TestDrive 'r.toml'
+            Write-TextFile $p $Text
+            Get-TomlTopLevelKeys -Path $p
+        }
+    }
+
+    It 'Set: <Name>' -ForEach @(
+        @{ Name = '空のテキストに書く'; In = ''; Out = "a = 9`n" }
+        @{ Name = '1 行の値を置き換える'; In = "a = 1`nb = 2`n"; Out = "a = 9`nb = 2`n" }
+        @{ Name = '無ければ最初のセクションの前に足す'; In = "b = 1`n`n[s]`na = 1`n"; Out = "b = 1`n`na = 9`n[s]`na = 1`n" }
+        @{ Name = '先頭がセクションなら、その前に足す'; In = "[s]`na = 1`n"; Out = "a = 9`n[s]`na = 1`n" }
+        @{ Name = 'セクションが無ければ末尾に足す'; In = "b = 1`n"; Out = "b = 1`na = 9`n" }
+        @{ Name = '複数行の配列は全部の行を差し替える'; In = "a = [`n  `"x`",`n]`nb = 1`n"; Out = "a = 9`nb = 1`n" }
+        @{ Name = '[ で始まる要素の行をセクションとみなさない'; In = "b = [`n[1],`n[2]`n]`n[s]`n"; Out = "b = [`n[1],`n[2]`n]`na = 9`n[s]`n" }
+        @{ Name = '配列の中の括弧入り文字列とコメント'; In = "a = [ # ]`n `"]`", ']', # ]`n]`nb = 1`n"; Out = "a = 9`nb = 1`n" }
+        @{ Name = '"""の中の行をキーとみなさない'; In = "b = `"`"`"`na = 1`n[x]`n`"`"`"`n"; Out = "b = `"`"`"`na = 1`n[x]`n`"`"`"`na = 9`n" }
+        @{ Name = "'''の中の行をキーとみなさない"; In = "b = '''`na = 1`n'''`n"; Out = "b = '''`na = 1`n'''`na = 9`n" }
+        @{ Name = '"""の中のエスケープと、末尾の余分な引用符'; In = "a = `"`"`"`n\`"`"`" x`"`"`"`"`"`nb = 1`n"; Out = "a = 9`nb = 1`n" }
+        @{ Name = '二重引用符付きのキー'; In = "`"a`" = 1`n"; Out = "a = 9`n" }
+        @{ Name = '一重引用符付きのキー'; In = "'a' = 1`n"; Out = "a = 9`n" }
+        @{ Name = '大文字小文字が違うキーは別物'; In = "A = 1`n"; Out = "A = 1`na = 9`n" }
+        @{ Name = 'ドット付きのキーは別物'; In = "a.b = 1`n"; Out = "a.b = 1`na = 9`n" }
+        @{ Name = 'CRLF は LF にそろえる'; In = "a = [`r`n 1,`r`n]`r`nb = 1`r`n"; Out = "a = 9`nb = 1`n" }
+    ) {
+        $once = Set-TomlTopLevelKey -Content $In -Key 'a' -RawValue '9'
+        $once | Should -BeExactly $Out
+        Set-TomlTopLevelKey -Content $once -Key 'a' -RawValue '9' | Should -BeExactly $once
+    }
+
+    It '複数行の値 <Value> を 2 回設定しても変わらず、読むと同じ値が返る' -ForEach @(
+        @{ Value = "[`n  `"x`",`n  [1],`n] # note" }
+        @{ Value = "`"`"`"`na = 1`n`"`"`"" }
+        @{ Value = "{ k = [`n1 ] }" }
+    ) {
+        $once = Set-TomlTopLevelKey -Content "b = 1`n[s]`n" -Key 'a' -RawValue $Value
+        Set-TomlTopLevelKey -Content $once -Key 'a' -RawValue $Value | Should -BeExactly $once
+        $keys = Read-TestToml $once
+        $keys['a'] | Should -BeExactly $Value
+        @($keys.Keys) | Should -Be @('b', 'a')
+    }
+
+    It '"a.b" (1 つのキー) と a.b (a の下の b) を区別し、表記の違いは無視する' {
+        $text = "`"a.b`" = 1`na . `"b`" = 2`n"
+        Set-TomlTopLevelKey -Content $text -Key "'a.b'" -RawValue '9' | Should -BeExactly "'a.b' = 9`na . `"b`" = 2`n"
+        Set-TomlTopLevelKey -Content $text -Key 'a.b' -RawValue '9' | Should -BeExactly "`"a.b`" = 1`na.b = 9`n"
+        @((Read-TestToml $text).Keys) | Should -Be @('"a.b"', 'a.b')
+        ConvertTo-TomlCanonicalKey "'C:\x'" | Should -BeExactly (ConvertTo-TomlCanonicalKey '"C:\\x"')
+    }
+
+    It 'Get は複数行の値の後ろのキーも読み、セクションの手前で止まる' {
+        $keys = Read-TestToml "# c`n`na = [`n[`"x`"],`n]`n`"b`" = 1 # n`n[s]`nc = 1`n"
+        @($keys.Keys) | Should -Be @('a', 'b')
+        $keys['a'] | Should -BeExactly "[`n[`"x`"],`n]"
+        $keys['b'] | Should -BeExactly '1 # n'
+    }
+
+    It '閉じていない値 <Bad> には、Set は例外、Get は警告してその手前までを返す' -ForEach @(
+        @{ Bad = '[' }, @{ Bad = '"""x' }, @{ Bad = '"x' }, @{ Bad = ']' }
+        @{ Bad = '"""x"' }, @{ Bad = "'''it's" }   # 1 行目に別の引用符がある
+    ) {
+        Mock Write-Warn {}
+        { Set-TomlTopLevelKey -Content "a = $Bad`nb = 1`n" -Key 'b' -RawValue '2' } | Should -Throw '*閉じていません*'
+        { Set-TomlTopLevelKey -Content '' -Key 'b' -RawValue $Bad } | Should -Throw '*読めません*'
+        @((Read-TestToml "z = 1`na = $Bad`nb = 1`n").Keys) | Should -Be @('z')
+        Should -Invoke Write-Warn -Times 1 -Exactly
+    }
+
+    It 'Set は、値の後ろに別の行が続く RawValue を受け付けない' {
+        { Set-TomlTopLevelKey -Content '' -Key 'a' -RawValue "1`nb = 2" } | Should -Throw '*読めません*'
+    }
+
+    It 'Set は、RawValue の末尾の改行を落として受け付ける' {
+        Set-TomlTopLevelKey -Content '' -Key 'a' -RawValue "[`r`n1`r`n]`r`n" | Should -BeExactly "a = [`n1`n]`n"
+    }
+
+    It 'Set は、TOML のキーとして読めない <Key> を受け付けない' -ForEach @(
+        @{ Key = 'foo bar' }, @{ Key = 'a.' }, @{ Key = '"a' }, @{ Key = "a`n" }
+    ) {
+        { Set-TomlTopLevelKey -Content '' -Key $Key -RawValue '1' } | Should -Throw '*キーとして読めません*'
+    }
+
+    It '読めない行があれば、その後ろを書き換えない (配列の中をキーと取り違えない)' {
+        Mock Write-Warn {}
+        $text = "z = 1`n日本 = [`n`"a`",`na = 1`n]`n"
+        { Set-TomlTopLevelKey -Content $text -Key 'a' -RawValue '9' } | Should -Throw '*読めない行*'
+        @((Read-TestToml $text).Keys) | Should -Be @('z')
+        Should -Invoke Write-Warn -Times 1 -Exactly
+    }
+
+    It 'キーの表記をそろえる: <In> → <Out>' -ForEach @(
+        @{ In = '"2024-01-01T00:00:00Z"'; Out = '"2024-01-01T00:00:00Z"' }   # 日付に変換しない
+        @{ In = "'2024-01-01T00:00:00Z'"; Out = '"2024-01-01T00:00:00Z"' }
+        @{ In = '"\u0061"'; Out = 'a' }
+        @{ In = '"\U00000061"'; Out = 'a' }
+        @{ In = '"a\tb\"\\"'; Out = '"a\u0009b\"\\"' }
+        @{ In = '""'; Out = '""' }
+    ) {
+        ConvertTo-TomlCanonicalKey $In | Should -BeExactly $Out
+        ConvertTo-TomlCanonicalKey $Out | Should -BeExactly $Out
+    }
+
+    It 'Update-CodexConfig は、壊れた config.toml を警告だけで残す' {
+        Mock Write-Warn {}; Mock Write-Ok {}; Mock New-Item {}
+        Mock Test-Path { $true }; Mock Read-TextFile { "a = [`n" }; Mock Write-TextFile {}
+        Update-CodexConfig -Keys ([ordered]@{ b = '1' })
+        Should -Invoke Write-Warn -Times 1 -Exactly
+        Should -Invoke Write-TextFile -Times 0 -Exactly
+    }
+}
