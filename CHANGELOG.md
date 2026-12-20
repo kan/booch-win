@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.32.3] - 2026-12-21
+
 ### Fixed
 - `Update-DotfilesWinBin`（`lib/system.ps1`）と `Update-CodexConfig`（`lib/codex.ps1`）: 配置先が symlink や
   junction を通って repo の中を指していると、repo のファイルを書き換えていた。書かずに警告する
@@ -850,6 +852,7 @@
 - Tier1 CI（Pester モックテスト + PSScriptAnalyzer + 構文 parse、`windows-latest`）と
   Tier2 手動スモーク手順（Windows Sandbox）。
 
+[0.32.3]: https://github.com/kan/booch-win/releases/tag/v0.32.3
 [0.32.2]: https://github.com/kan/booch-win/releases/tag/v0.32.2
 [0.32.1]: https://github.com/kan/booch-win/releases/tag/v0.32.1
 [0.32.0]: https://github.com/kan/booch-win/releases/tag/v0.32.0
