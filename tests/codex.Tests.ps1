@@ -599,3 +599,70 @@ Describe 'TOML のトップレベルキー' {
         Should -Invoke Write-TextFile -Times 0 -Exactly
     }
 }
+
+# $HOME を一時ディレクトリへ向けて、実際の junction で確かめる。ファイルの symlink は作成に
+# 権限が要るので、Get-Item の戻り値だけを差し替える。
+Describe 'Update-CodexConfig の配置先がリンクを通って repo の中を指すとき' {
+    BeforeAll { . (Join-Path $script:Root 'lib\sync.ps1') }
+    BeforeEach {
+        $script:Base = Join-Path $TestDrive ('c_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        $script:Repo = Join-Path $script:Base 'repo'
+        $script:CodexDir = Join-Path $script:Base 'home\.codex'
+        New-Item -ItemType Directory -Force "$script:Repo\codex", "$script:Base\home" | Out-Null
+        Write-TextFile "$script:Repo\codex\config.toml" "a = 1`n"
+        $script:PrevHome = $HOME
+        $script:PrevDotfilesDir = $Script:DotfilesDir
+        Set-Variable HOME "$script:Base\home" -Force
+        $HOME | Should -Be "$script:Base\home"   # 差し替わらなければ、実環境へ書く前に止める
+        Mock Write-Ok {}; Mock Write-Warn {}
+    }
+    AfterEach {
+        Set-Variable HOME $script:PrevHome -Force
+        $Script:DotfilesDir = $script:PrevDotfilesDir
+        $link = Get-Item $script:CodexDir -Force -ErrorAction SilentlyContinue
+        if ($link.LinkType) { $link.Delete() }
+    }
+
+    It '~/.codex がリンクなら repo の config.toml を変えない (<Name>)' -ForEach @(
+        @{ Name = '-DotfilesDir で渡す'; Explicit = $true }
+        @{ Name = '省略して $Script:DotfilesDir を使う'; Explicit = $false }
+    ) {
+        New-Item -ItemType Junction -Path $script:CodexDir -Value "$script:Repo\codex" | Out-Null
+        if ($Explicit) {
+            Update-CodexConfig -Keys ([ordered]@{ a = '2' }) -DotfilesDir $script:Repo
+        } else {
+            $Script:DotfilesDir = $script:Repo
+            Update-CodexConfig -Keys ([ordered]@{ a = '2' })
+        }
+        Read-TextFile "$script:Repo\codex\config.toml" | Should -BeExactly "a = 1`n"
+        Should -Invoke Write-Warn -Times 1 -Exactly
+        Should -Invoke Write-Ok -Times 0 -Exactly
+    }
+
+    It 'config.toml だけがリンクでも書かない' {
+        New-Item -ItemType Directory $script:CodexDir | Out-Null
+        $script:LinkFile = "$script:CodexDir\config.toml"
+        Write-TextFile $script:LinkFile "a = 1`n"
+        # -ParameterFilter で絞らないのは、一致しない呼び出しを Pester 6 が本物へ渡さず例外にするため。
+        # 本物を変数から呼ぶのは、名前で呼ぶと Pester 5 ではモックへ戻って再帰するため。
+        $script:RealGetItem = Get-Command Get-Item -CommandType Cmdlet
+        Mock Get-Item {
+            if ("$LiteralPath" -eq $script:LinkFile) {
+                [pscustomobject]@{ LinkType = 'SymbolicLink'; Target = "$script:Repo\codex\config.toml" }
+            } elseif ($LiteralPath) {
+                & $script:RealGetItem -LiteralPath $LiteralPath -Force -ErrorAction SilentlyContinue
+            } else {
+                & $script:RealGetItem -Path $Path -Force -ErrorAction SilentlyContinue
+            }
+        }
+        Update-CodexConfig -Keys ([ordered]@{ a = '2' }) -DotfilesDir $script:Repo
+        Read-TextFile $script:LinkFile | Should -BeExactly "a = 1`n"
+        Should -Invoke Write-Warn -Times 1 -Exactly
+    }
+
+    It 'リンクが無ければ書く' {
+        Update-CodexConfig -Keys ([ordered]@{ a = '2' }) -DotfilesDir $script:Repo
+        Read-TextFile "$script:CodexDir\config.toml" | Should -BeExactly "a = 2`n"
+        Should -Invoke Write-Warn -Times 0 -Exactly
+    }
+}

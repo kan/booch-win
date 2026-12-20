@@ -39,17 +39,30 @@ $Script:DotfilesWinBinFiles = @('dotfiles-win', 'dotfiles-win.ps1', 'dotfiles-wi
 # シンボリックリンクではなく実体コピーなので、リポジトリ側を git pull で
 # 更新しただけでは bin 配下が古いままになる。本関数を pull 直後にも呼んで
 # 入れ替える必要がある。
+# 配置先がリンクを通って repo の中を指すときは、marker も含めて書かずに警告する。
 # 戻り値: $true なら 1 ファイル以上を更新／追加した
-# 依存: Test-FilesEqual (lib/sync.ps1)。entry が全 lib をまとめて dot-source するため
-# 実行時は常に解決される (単体読み込みする場合は sync.ps1 も先に source すること)。
+# 依存: Test-FilesEqual / Test-PathLinkedIntoRepo / Resolve-LinkedPath (lib/sync.ps1)。entry が
+# 全 lib をまとめて dot-source するため実行時は常に解決される (単体読み込みする場合は sync.ps1 も
+# 先に source すること)。
 function Update-DotfilesWinBin {
     $binDir = Join-Path $HOME '.local\bin'
+    $linkedMsg = '{0}: リンクを通って repo の中 ({1}) を指すため、書き込みません'
+    # ディレクトリの作成も repo の中へ届くので、その前に判定する。
+    if (Test-PathLinkedIntoRepo $binDir $Script:DotfilesDir) {
+        Write-Warn ($linkedMsg -f $binDir, (Resolve-LinkedPath $binDir))
+        return $false
+    }
     New-Item -ItemType Directory -Force -Path $binDir | Out-Null
     $updated = $false
     foreach ($f in $Script:DotfilesWinBinFiles) {
         $src = Join-Path $Script:SetupWinDir $f
         $dst = Join-Path $binDir $f
         if (-not (Test-Path $src)) { continue }
+        # 内容の比較より先に見る。配布元そのものを指すリンクは、内容が必ず一致する。
+        if (Test-PathLinkedIntoRepo $dst $Script:DotfilesDir) {
+            Write-Warn ($linkedMsg -f $dst, (Resolve-LinkedPath $dst))
+            continue
+        }
         if ((-not (Test-Path $dst)) -or (-not (Test-FilesEqual $src $dst))) {
             Copy-Item $src $dst -Force
             Write-Ok "${f}: deployed to $binDir"
@@ -61,7 +74,12 @@ function Update-DotfilesWinBin {
     # 配備コピー (~/.local/bin) は自身のパスから repo を辿れないため、repo root を
     # marker に記録しておく。Get-DotfilesDir がここから lib/config の参照先を解決する
     # （clone 先が ~/dotfiles 以外でも、一度 repo 本体を実行すれば以降は追従する）。
-    Set-Content -Path (Join-Path $binDir 'dotfiles-win.root') -Value $Script:DotfilesDir -Encoding UTF8
+    $marker = Join-Path $binDir 'dotfiles-win.root'
+    if (Test-PathLinkedIntoRepo $marker $Script:DotfilesDir) {
+        Write-Warn ($linkedMsg -f $marker, (Resolve-LinkedPath $marker))
+    } else {
+        Set-Content -Path $marker -Value $Script:DotfilesDir -Encoding UTF8
+    }
     return $updated
 }
 
@@ -69,6 +87,8 @@ function Update-DotfilesWinBin {
 # (Linux の symlink 配置診断 booch_doctor_symlinks に相当)。実体コピー方式は git pull 後に
 # bin 配下だけ古くなる構造があるため、STALE を可視化する。情報表示のみで missing 集計には
 # 影響しない (sync / setup を回せば Update-DotfilesWinBin が入れ替える)。
+# リンクを通って repo の中を指す配置先は LINKED と表示する。Update-DotfilesWinBin が書かない
+# 状態なので、sync / setup では直らない。
 function Show-DotfilesWinBinStatus {
     param([int]$LabelWidth = 28)
     $binDir = Join-Path $HOME '.local\bin'
@@ -78,6 +98,9 @@ function Show-DotfilesWinBinStatus {
         $label = "bin/$f"
         if (-not (Test-Path $src)) {
             Write-Status $label 'REPO MISSING' Red '' $LabelWidth
+        } elseif (Test-PathLinkedIntoRepo $dst $Script:DotfilesDir) {
+            # 内容の比較より先に見る。配布元そのものを指すリンクは必ず一致し、OK と出てしまう。
+            Write-Status $label 'LINKED' Yellow "points into repo: $(Resolve-LinkedPath $dst)" $LabelWidth
         } elseif (-not (Test-Path $dst)) {
             Write-Status $label 'NOT DEPLOYED' Yellow 'run dotfiles-win sync' $LabelWidth
         } elseif (Test-FilesEqual $src $dst) {
