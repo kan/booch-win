@@ -11,6 +11,14 @@
   （`* text=auto eol=lf`）に合わせた。`.cmd` を LF にする理由に、上流の検証結果
   （[#8](https://github.com/kan/booch-win/issues/8)）をまとめた
 
+### Fixed
+- `Update-WingetSettings`（`lib/winget.ps1`）: winget の `settings.json` を更新するときの誤りを 3 つ直した
+  （[#38](https://github.com/kan/booch-win/issues/38)）
+  - 指定していないキーも含めて、要素が 1 つの配列を要素そのものに、空の配列を `null` に書き換えていた
+  - 大文字小文字だけが違う値（`"WININET"` と `"wininet"`）を変更なしと判定し、書き換えなかった
+  - PowerShell 7 で、行末のコメント（`"a": 1, // memo`）がある設定を書き換え、コメントを消していた。
+    行頭のコメントと同じく、警告してファイルに触らない
+
 ## [0.32.1] - 2026-12-07
 
 ### Fixed

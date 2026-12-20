@@ -289,6 +289,41 @@ Describe 'Merge-WingetSettingsJson' {
         @($o.experimentalFeatures) | Should -Be @('c')
     }
 
+    # 配列の形は JSON の文字列で比べる。@() で包んで比べると、要素 1 つの配列が要素
+    # そのものに、空の配列が null に変わっても検出できない。空白を落とすのは、整形が
+    # PowerShell の版で違うため。
+    It '指定していないキーの配列の形を保つ (要素 1 つ / 空 / 入れ子 / null 入り)' {
+        $json = '{"installBehavior":{"preferences":{"architectures":["x64"]}},"none":[],"nested":[["a"],[]],"objs":[{"k":["v"]}],"nulls":[null]}'
+        $r = Merge-WingetSettingsJson -Json $json -Settings ([ordered]@{
+            network = [ordered]@{ downloader = 'wininet' } })
+        $expected = $json.TrimEnd('}') -replace '\[null\]$', '[null],"network":{"downloader":"wininet"}}'
+        ($r.Json -replace '\s', '') | Should -BeExactly $expected
+    }
+
+    It '指定した配列の形を保つ (要素 1 つ / 空 / [string[]])' {
+        $r = Merge-WingetSettingsJson -Json '' -Settings ([ordered]@{
+            one = @('c'); none = @(); typed = [string[]]@('d') })
+        ($r.Json -replace '\s', '') | Should -BeExactly '{"one":["c"],"none":[],"typed":["d"]}'
+    }
+
+    It '要素 1 つの配列とスカラーの差を変更とみなす' {
+        $r = Merge-WingetSettingsJson -Json '{"a":"x"}' -Settings ([ordered]@{ a = @('x') })
+        $r.Changed | Should -BeTrue
+        ($r.Json -replace '\s', '') | Should -BeExactly '{"a":["x"]}'
+    }
+
+    It '大文字小文字だけの差も変更とみなす' {
+        $r = Merge-WingetSettingsJson -Json '{"network":{"downloader":"WININET"}}' -Settings ([ordered]@{
+            network = [ordered]@{ downloader = 'wininet' } })
+        $r.Changed | Should -BeTrue
+        ($r.Json | ConvertFrom-Json).network.downloader | Should -BeExactly 'wininet'
+    }
+
+    It '見えない文字 (ゼロ幅スペース) だけの差も変更とみなす' {
+        $json = '{"a":"b' + [char]0x200B + '"}'
+        (Merge-WingetSettingsJson -Json $json -Settings ([ordered]@{ a = 'b' })).Changed | Should -BeTrue
+    }
+
     It 'BOM 付きのテキストでも読める' {
         $json = [char]0xFEFF + '{"installBehavior":{"downloader":"do"}}'
         $r = Merge-WingetSettingsJson -Json $json -Settings ([ordered]@{
@@ -314,10 +349,25 @@ Describe 'Merge-WingetSettingsJson' {
         { Merge-WingetSettingsJson -Json $json -Settings ([ordered]@{ a = 1 }) } | Should -Throw
     }
 
+    It '行頭以外のコメントも投げる: <Json>' -ForEach @(
+        @{ Json = "{`n  `"a`": 1, // memo`n  `"b`": 2`n}" }
+        @{ Json = '{"a": 1 /* memo */}' }
+        @{ Json = "{`"u`": `"https://example.com`" // `"memo`"`n}" }
+        @{ Json = "{`"p`": `"C:\\`" // memo`n}" }
+    ) {
+        { Merge-WingetSettingsJson -Json $Json -Settings ([ordered]@{ a = 1 }) } | Should -Throw '*JSONC*'
+    }
+
     It '値の中の URL (//) はコメントと誤検出しない' {
         $json = '{"$schema":"https://aka.ms/winget-settings.schema.json"}'
         $r = Merge-WingetSettingsJson -Json $json -Settings ([ordered]@{ a = 'b' })
         ($r.Json | ConvertFrom-Json).'$schema' | Should -Be 'https://aka.ms/winget-settings.schema.json'
+    }
+
+    It '値の中の // や /* は、エスケープした引用符の後ろでもコメントと誤検出しない' {
+        $json = '{"s":"say \"hi\" // not /* comment"}'
+        $r = Merge-WingetSettingsJson -Json $json -Settings ([ordered]@{ a = 'b' })
+        ($r.Json | ConvertFrom-Json).s | Should -BeExactly 'say "hi" // not /* comment'
     }
 
     It 'トップレベルがオブジェクトでなければ投げる' {
