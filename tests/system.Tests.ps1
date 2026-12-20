@@ -112,8 +112,18 @@ Describe 'Update-DotfilesWinBin / Show-DotfilesWinBinStatus' {
         New-Item -ItemType Directory $script:Bin | Out-Null
         Write-TextFile "$script:Bin\$File" 'OLD'
         $script:LinkFile = "$script:Bin\$File"
-        Mock Get-Item { [pscustomobject]@{ LinkType = 'SymbolicLink'; Target = "$script:DotfilesDir\other\f" } } -ParameterFilter {
-            "$LiteralPath" -eq $script:LinkFile }
+        # -ParameterFilter で絞らないのは、一致しない呼び出しを Pester 6 が本物へ渡さず例外にするため。
+        # 本物を変数から呼ぶのは、名前で呼ぶと Pester 5 ではモックへ戻って再帰するため。
+        $script:RealGetItem = Get-Command Get-Item -CommandType Cmdlet
+        Mock Get-Item {
+            if ("$LiteralPath" -eq $script:LinkFile) {
+                [pscustomobject]@{ LinkType = 'SymbolicLink'; Target = "$script:DotfilesDir\other\f" }
+            } elseif ($LiteralPath) {
+                & $script:RealGetItem -LiteralPath $LiteralPath -Force -ErrorAction SilentlyContinue
+            } else {
+                & $script:RealGetItem -Path $Path -Force -ErrorAction SilentlyContinue
+            }
+        }
         Update-DotfilesWinBin | Should -BeTrue
         Read-TextFile $script:LinkFile | Should -BeExactly 'OLD'
         Read-TextFile "$script:Bin\dotfiles-win.cmd" | Should -BeExactly 'NEW dotfiles-win.cmd'

@@ -643,8 +643,18 @@ Describe 'Update-CodexConfig の配置先がリンクを通って repo の中を
         New-Item -ItemType Directory $script:CodexDir | Out-Null
         $script:LinkFile = "$script:CodexDir\config.toml"
         Write-TextFile $script:LinkFile "a = 1`n"
-        Mock Get-Item { [pscustomobject]@{ LinkType = 'SymbolicLink'; Target = "$script:Repo\codex\config.toml" } } -ParameterFilter {
-            "$LiteralPath" -eq $script:LinkFile }
+        # -ParameterFilter で絞らないのは、一致しない呼び出しを Pester 6 が本物へ渡さず例外にするため。
+        # 本物を変数から呼ぶのは、名前で呼ぶと Pester 5 ではモックへ戻って再帰するため。
+        $script:RealGetItem = Get-Command Get-Item -CommandType Cmdlet
+        Mock Get-Item {
+            if ("$LiteralPath" -eq $script:LinkFile) {
+                [pscustomobject]@{ LinkType = 'SymbolicLink'; Target = "$script:Repo\codex\config.toml" }
+            } elseif ($LiteralPath) {
+                & $script:RealGetItem -LiteralPath $LiteralPath -Force -ErrorAction SilentlyContinue
+            } else {
+                & $script:RealGetItem -Path $Path -Force -ErrorAction SilentlyContinue
+            }
+        }
         Update-CodexConfig -Keys ([ordered]@{ a = '2' }) -DotfilesDir $script:Repo
         Read-TextFile $script:LinkFile | Should -BeExactly "a = 1`n"
         Should -Invoke Write-Warn -Times 1 -Exactly
