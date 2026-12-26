@@ -287,6 +287,17 @@ function Test-WingetUpgradeNoop {
     return ($ExitCode -eq 0 -or $ExitCode -eq -1978335189)
 }
 
+# install / upgrade の終了コードが「管理者権限では許可されていない操作」を意味するか。
+#
+#   0x8A15007D : APPINSTALLER_CLI_ERROR_ADMIN_CONTEXT_ACTION_PROHIBITED
+# winget 1.30 は、ユーザースコープに入れたパッケージ (portable 形式の CLI など) を昇格した
+# プロセスから扱うとこれを返す (microsoft/winget-cli の PR #6634)。必要な対処が「昇格する」では
+# なく「昇格せずに実行する」と逆向きなので、ほかの失敗と分けて案内する。
+function Test-WingetAdminContextProhibited {
+    param([Parameter(Mandatory)][int]$ExitCode)
+    return ($ExitCode -eq -1978335107)
+}
+
 # winget パッケージ群を導入/更新する。同 ID が winget 上に導入済みなら upgrade、
 # 無ければ install。$Packages は @{ Id=...; Cmd=...; Optional=$true } の配列
 # (個人選択。config 側で定義。Optional は省略可)。
@@ -322,7 +333,9 @@ function Install-WingetPackages {
             # 更新の失敗を握り潰すと、更新が何度失敗しても setup ログに何も出ない
             # (install の失敗は Write-Fail していたので非対称だった)。ツールは古いまま
             # でも動くので致命ではなく、警告として出す。
-            if (-not (Test-WingetUpgradeNoop $ec)) {
+            if (Test-WingetAdminContextProhibited $ec) {
+                Write-Warn ('{0}: 管理者権限では更新できません (ユーザースコープのパッケージ)。管理者ではない PowerShell で実行してください: winget upgrade --id {0} -e' -f $pkg.Id)
+            } elseif (-not (Test-WingetUpgradeNoop $ec)) {
                 Write-Warn ('{0}: 更新に失敗しました (exit 0x{1:X8})。上の winget の出力を確認してください' -f $pkg.Id, $ec)
             }
         } elseif ($pkg.Optional) {
@@ -335,7 +348,9 @@ function Install-WingetPackages {
             $ec = Invoke-Winget @('install', '--id', $pkg.Id, '-e', '--silent', '--disable-interactivity',
                 '--accept-source-agreements', '--accept-package-agreements')
             if ($ec -ne 0) {
-                if (-not $Script:IsElevated) {
+                if (Test-WingetAdminContextProhibited $ec) {
+                    Write-Fail ('{0}: 管理者権限では導入できません (ユーザースコープのパッケージ)。管理者ではない PowerShell で実行してください: winget install --id {0} -e' -f $pkg.Id)
+                } elseif (-not $Script:IsElevated) {
                     Write-Fail ('Failed to install {0} (exit {1}) — 管理者権限が必要かもしれません' -f $pkg.Id, $ec)
                 } else {
                     Write-Fail ('Failed to install {0} (exit {1})' -f $pkg.Id, $ec)

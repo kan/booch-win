@@ -232,6 +232,29 @@ Describe 'Install-WingetPackages' {
         )
         Should -Invoke Invoke-Winget -Times 2 -ParameterFilter { $WingetArgs[0] -eq 'install' }
     }
+
+    It '0x8A15007D の更新失敗は、管理者ではない PowerShell での実行を案内する' {
+        Mock Get-WingetInstallState { 'Installed' }
+        Mock Invoke-Winget { -1978335107 }
+        Install-WingetPackages -Packages @(@{ Id = 'Foo.Bar'; Cmd = 'foo' })
+        Should -Invoke Write-Warn -Times 1 -Exactly
+        Should -Invoke Write-Warn -Times 1 -ParameterFilter { $Msg -like '*管理者ではない*winget upgrade --id Foo.Bar -e' }
+    }
+
+    It '0x8A15007D の導入失敗は「管理者権限が必要かも」と案内しない (対処が逆になる)' {
+        Mock Get-WingetInstallState { 'NotInstalled' }
+        Mock Invoke-Winget { -1978335107 }
+        Install-WingetPackages -Packages @(@{ Id = 'Foo.Bar'; Cmd = 'foo' })
+        Should -Invoke Write-Fail -Times 1 -Exactly
+        Should -Invoke Write-Fail -Times 1 -ParameterFilter { $Msg -like '*管理者ではない*winget install --id Foo.Bar -e' }
+    }
+
+    It 'それ以外の更新失敗は従来どおり終了コードを出す' {
+        Mock Get-WingetInstallState { 'Installed' }
+        Mock Invoke-Winget { -1978335212 }
+        Install-WingetPackages -Packages @(@{ Id = 'Foo.Bar'; Cmd = 'foo' })
+        Should -Invoke Write-Warn -Times 1 -ParameterFilter { $Msg -like '*0x8A150014*' }
+    }
 }
 
 Describe 'Merge-WingetSettingsJson' {
