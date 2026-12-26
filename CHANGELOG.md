@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### Changed
+- `Install-WingetPackages`（`lib/winget.ps1`）: winget 1.30 が、ユーザースコープのパッケージを管理者権限で
+  扱ったときに返す `0x8A15007D` を見分け、管理者ではない PowerShell で実行するコマンドを案内する
+
 ## [0.32.3] - 2026-12-21
 
 ### Fixed
