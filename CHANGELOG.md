@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.32.4] - 2026-12-26
+
 ### Changed
 - `Install-WingetPackages`（`lib/winget.ps1`）: winget 1.30 が、ユーザースコープのパッケージを管理者権限で
   扱ったときに返す `0x8A15007D` を見分け、管理者ではない PowerShell で実行するコマンドを案内する
@@ -856,6 +858,7 @@
 - Tier1 CI（Pester モックテスト + PSScriptAnalyzer + 構文 parse、`windows-latest`）と
   Tier2 手動スモーク手順（Windows Sandbox）。
 
+[0.32.4]: https://github.com/kan/booch-win/releases/tag/v0.32.4
 [0.32.3]: https://github.com/kan/booch-win/releases/tag/v0.32.3
 [0.32.2]: https://github.com/kan/booch-win/releases/tag/v0.32.2
 [0.32.1]: https://github.com/kan/booch-win/releases/tag/v0.32.1
